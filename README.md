@@ -23,7 +23,7 @@ Every group chat has the exact same problem: *"Kab milna hai?"* — followed by 
 
 **Fursat** (Urdu for *free time*) solves it in one forwarded link:
 
-1. **Create a plan** — pick a title, days (up to 7), and hour window (up to 14h/day).
+1. **Create a plan** — pick a title, any number of days (1–60), and up to all 24 hours per day.
 2. **Share on WhatsApp** — send the generated link to your group chat.
 3. **Tap or drag to mark hours** — each friend opens the link, paints their free slots in 10 seconds, and taps Send.
 4. **Best shared window + ready-to-send message** — Fursat ranks the best overlapping windows and builds a WhatsApp reply with the updated link.
@@ -153,7 +153,7 @@ src/
 ## Decisions & Limits
 
 - **Local wall-clock times**: All times are local; made for groups in one city (no timezone conversion).
-- **Bounds**: Max 20 participants, max 7 days, max 14 hours per day, 2000-character URL ceiling.
+- **Bounds**: Up to 20 participants, 1–60 days, and up to full 24-hour daily allocation, bounded by a 2000-character URL ceiling.
 - **Privacy**: `<meta name="referrer" content="no-referrer">` prevents leaking `#` links via referrers. All user-entered strings are auto-escaped by React (no `dangerouslySetInnerHTML`).
 - **Offline-ready**: Static bundle; once loaded, everything works offline (only Google Fonts are fetched externally).
 

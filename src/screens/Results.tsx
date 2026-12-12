@@ -184,6 +184,10 @@ export function Results({
 
         <details className="merge-details">
           <summary className="merge-summary">Add a friend&apos;s reply</summary>
+          <p className="merge-help">
+            Two friends replied from an older link? Paste one friend&apos;s link
+            below to combine everyone&apos;s hours.
+          </p>
           <form className="merge-form" onSubmit={handleMergeSubmit}>
             <label className="sr-only" htmlFor="merge-link-input">
               Paste a friend&apos;s Fursat link
@@ -313,6 +317,10 @@ export function Results({
 
       <details className="merge-details">
         <summary className="merge-summary">Add a friend&apos;s reply</summary>
+        <p className="merge-help">
+          Two friends replied from an older link? Paste one friend&apos;s link
+          below to combine everyone&apos;s hours.
+        </p>
         <form className="merge-form" onSubmit={handleMergeSubmit}>
           <label className="sr-only" htmlFor="merge-link-input">
             Paste a friend&apos;s Fursat link

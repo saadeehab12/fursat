@@ -165,4 +165,62 @@ describe('end-to-end user flows', () => {
     expect(isValidTheme('d')).toBe(false);
     expect(isValidTheme(null)).toBe(false);
   });
+
+  it('Flow 6: 1-day, 14-day, and full 24-hour allocation roundtrip and window ranking', () => {
+    const oneDay24h: PlanEvent = {
+      v: 1,
+      id: 'full24',
+      title: 'Hackathon Sprint',
+      start: '2026-12-14',
+      days: 1,
+      a: 0,
+      b: 24,
+      people: [
+        {
+          name: 'Ali',
+          mask: slotsToMask(new Array(24).fill(true)),
+          u: 100,
+        },
+        {
+          name: 'Saad',
+          mask: slotsToMask(new Array(24).fill(true)),
+          u: 101,
+        },
+      ],
+    };
+
+    const enc1 = encodeEvent(oneDay24h);
+    expect(enc1.ok).toBe(true);
+    if (enc1.ok) {
+      const dec1 = decodeEvent(enc1.payload);
+      expect(dec1).toEqual(oneDay24h);
+      const wins = bestWindows(dec1!);
+      expect(wins[0]).toMatchObject({ day: 0, start: 0, end: 24, free: [0, 1] });
+      expect(
+        buildWhatsAppMessage(dec1!, wins, `https://fursat.vercel.app/#/g/${enc1.payload}`),
+      ).toContain('Monday 24 hours works for all 2 of us');
+    }
+
+    const fourteenDays: PlanEvent = {
+      v: 1,
+      id: 'days14',
+      title: 'Two Week Trip',
+      start: '2026-12-14',
+      days: 14,
+      a: 0,
+      b: 24,
+      people: [
+        {
+          name: 'Maryam',
+          mask: slotsToMask(new Array(14 * 24).fill(false).map((_, i) => i === 13 * 24 + 23)),
+          u: 200,
+        },
+      ],
+    };
+    const enc14 = encodeEvent(fourteenDays);
+    expect(enc14.ok).toBe(true);
+    if (enc14.ok) {
+      expect(decodeEvent(enc14.payload)).toEqual(fourteenDays);
+    }
+  });
 });

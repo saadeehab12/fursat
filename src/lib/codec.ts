@@ -62,7 +62,7 @@ export function validateEvent(raw: unknown): raw is PlanEvent {
     typeof ev.days !== 'number' ||
     !Number.isInteger(ev.days) ||
     ev.days < 1 ||
-    ev.days > 7
+    ev.days > 60
   ) {
     return false;
   }
@@ -74,8 +74,7 @@ export function validateEvent(raw: unknown): raw is PlanEvent {
     !Number.isInteger(ev.b) ||
     ev.a < 0 ||
     ev.a >= ev.b ||
-    ev.b > 24 ||
-    ev.b - ev.a > 14
+    ev.b > 24
   ) {
     return false;
   }

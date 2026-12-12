@@ -9,9 +9,9 @@ export type PlanEvent = {
   id: string;     // 4..8 chars [a-z0-9], 6 chars random at creation
   title: string;  // 1..40 chars
   start: string;  // "YYYY-MM-DD" first day (local calendar date)
-  days: number;   // 1..7
+  days: number;   // 1..60
   a: number;      // first hour 0..23 (e.g. 14 = 2 pm)
-  b: number;      // last hour exclusive, a < b <= 24, (b - a) <= 14
+  b: number;      // last hour exclusive, a < b <= 24 (up to 24h/day)
   people: Person[]; // max 20
 };
 

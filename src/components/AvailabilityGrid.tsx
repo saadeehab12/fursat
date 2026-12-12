@@ -37,6 +37,8 @@ export function AvailabilityGrid({
   }, []);
 
   const H = hours.length;
+  const isWide = days.length > 7;
+  const isLarge = isWide || H > 14;
   const markedCount = value.reduce((acc, v) => (v ? acc + 1 : acc), 0);
   const rangeCaption =
     hours.length > 0 ? fmtRange(hours[0], hours[hours.length - 1] + 1, 'to') : '';
@@ -52,7 +54,9 @@ export function AvailabilityGrid({
 
   function handlePointerDown(e: React.PointerEvent<HTMLButtonElement>, idx: number) {
     if (readOnly) return;
-    e.preventDefault();
+    if (!isLarge) {
+      e.preventDefault();
+    }
     const nextState = !latestValueRef.current[idx];
     paint.current = nextState;
     setSlot(idx, nextState);
@@ -73,7 +77,6 @@ export function AvailabilityGrid({
 
   function handleCellClick(e: React.MouseEvent<HTMLButtonElement>, idx: number) {
     if (readOnly) return;
-    // Only handle keyboard activation (Space/Enter sends detail === 0)
     if (e.detail === 0) {
       setSlot(idx, !latestValueRef.current[idx]);
     }
@@ -130,10 +133,36 @@ export function AvailabilityGrid({
     onChange(next);
   }
 
+  const gridClass = [
+    'avail-grid',
+    isWide ? 'is-wide' : '',
+    isLarge ? 'is-large' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <section className="grid-section" aria-label="Availability grid">
+      <p className="grid-tip">
+        Tap or drag across hours you&apos;re free. Tap a day header (like{' '}
+        <strong>{days[0]?.short ?? 'Mon'}</strong>) to fill that whole day
+        {isWide ? ' · Swipe sideways for more days' : ''}.
+      </p>
+
       <div className="grid-meta-bar">
-        <span>{rangeCaption} · tap a day to fill</span>
+        <div className="grid-legend">
+          <span>{rangeCaption}</span>
+          <span className="legend-item">
+            <span className="legend-swatch" aria-hidden="true" />
+            Busy
+          </span>
+          <span className="legend-item">
+            <span className="legend-swatch is-free" aria-hidden="true">
+              <span className="slot-cell-dot" />
+            </span>
+            Free
+          </span>
+        </div>
         {!readOnly && markedCount > 0 ? (
           <button type="button" className="grid-clear-btn" onClick={clearAll}>
             Clear all
@@ -141,56 +170,60 @@ export function AvailabilityGrid({
         ) : null}
       </div>
 
-      <div
-        ref={gridRef}
-        className="avail-grid"
-        style={{ '--cols': days.length } as React.CSSProperties}
-        onPointerMove={handlePointerMove}
-        role="group"
-        aria-label="Hours availability selector"
-      >
-        <div className="grid-corner" aria-hidden="true" />
-        {days.map((d) => (
-          <button
-            key={d.iso}
-            type="button"
-            className="day-header-btn"
-            onClick={() => toggleDay(d.dayIndex)}
-            disabled={readOnly}
-            aria-label={`Toggle all hours for ${d.long} ${d.monthShort} ${d.dateNum}`}
-          >
-            <span className="day-header-short">{d.short}</span>
-            <span className="day-header-num">{d.dateNum}</span>
-          </button>
-        ))}
+      <div className="avail-grid-scroll">
+        <div
+          ref={gridRef}
+          className={gridClass}
+          style={{ '--cols': days.length } as React.CSSProperties}
+          onPointerMove={handlePointerMove}
+          role="group"
+          aria-label="Hours availability selector"
+        >
+          <div className="grid-corner" aria-hidden="true" />
+          {days.map((d) => (
+            <button
+              key={d.iso}
+              type="button"
+              className="day-header-btn"
+              onClick={() => toggleDay(d.dayIndex)}
+              disabled={readOnly}
+              aria-label={`Toggle all hours for ${d.long} ${d.monthShort} ${d.dateNum}`}
+            >
+              <span className="day-header-short">{d.short}</span>
+              <span className="day-header-num">{d.dateNum}</span>
+            </button>
+          ))}
 
-        {hours.map((hour, hIdx) => (
-          <React.Fragment key={hour}>
-            <div className="hour-label" aria-hidden="true">
-              {fmtHourShort(hour)}
-            </div>
-            {days.map((d) => {
-              const slotIdx = d.dayIndex * H + hIdx;
-              const isFree = Boolean(value[slotIdx]);
-              return (
-                <button
-                  key={`${d.iso}-${hour}`}
-                  type="button"
-                  data-slot={slotIdx}
-                  className="slot-cell"
-                  aria-pressed={isFree}
-                  aria-label={`${d.long} ${fmtHour(hour)}, ${isFree ? 'free' : 'busy'}`}
-                  disabled={readOnly}
-                  onPointerDown={(e) => handlePointerDown(e, slotIdx)}
-                  onClick={(e) => handleCellClick(e, slotIdx)}
-                  onKeyDown={(e) => handleCellKeyDown(e, d.dayIndex, hIdx)}
-                >
-                  {isFree ? <span className="slot-cell-dot" aria-hidden="true" /> : null}
-                </button>
-              );
-            })}
-          </React.Fragment>
-        ))}
+          {hours.map((hour, hIdx) => (
+            <React.Fragment key={hour}>
+              <div className="hour-label" aria-hidden="true">
+                {fmtHourShort(hour)}
+              </div>
+              {days.map((d) => {
+                const slotIdx = d.dayIndex * H + hIdx;
+                const isFree = Boolean(value[slotIdx]);
+                return (
+                  <button
+                    key={`${d.iso}-${hour}`}
+                    type="button"
+                    data-slot={slotIdx}
+                    className="slot-cell"
+                    aria-pressed={isFree}
+                    aria-label={`${d.long} ${fmtHour(hour)}, ${isFree ? 'free' : 'busy'}`}
+                    disabled={readOnly}
+                    onPointerDown={(e) => handlePointerDown(e, slotIdx)}
+                    onClick={(e) => handleCellClick(e, slotIdx)}
+                    onKeyDown={(e) => handleCellKeyDown(e, d.dayIndex, hIdx)}
+                  >
+                    {isFree ? (
+                      <span className="slot-cell-dot" aria-hidden="true" />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </React.Fragment>
+          ))}
+        </div>
       </div>
     </section>
   );

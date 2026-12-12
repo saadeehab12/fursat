@@ -99,7 +99,9 @@ export function fmtHour(hour: number): string {
 
 export function fmtHourShort(hour: number): string {
   const h = ((hour % 24) + 24) % 24;
-  return String(h % 12 === 0 ? 12 : h % 12);
+  const suffix = h < 12 ? 'a' : 'p';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}${suffix}`;
 }
 
 export function fmtRange(
@@ -107,6 +109,9 @@ export function fmtRange(
   endHour: number,
   style: 'hyphen' | 'to' = 'hyphen',
 ): string {
+  if (startHour === 0 && endHour === 24) {
+    return style === 'hyphen' ? '24 hours' : 'All 24 hours';
+  }
   const sep = style === 'hyphen' ? '-' : ' to ';
   const h12 = (h: number) => {
     const mod = ((h % 12) + 12) % 12;

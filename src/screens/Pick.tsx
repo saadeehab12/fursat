@@ -188,10 +188,25 @@ export function Pick({
 
         <footer className="panel-footer">
           <p className="footer-summary">
-            <strong>
-              {markedCount} {markedCount === 1 ? 'hour' : 'hours'} marked.
-            </strong>{' '}
-            Everything travels inside the link.
+            {!cleanName && markedCount === 0 ? (
+              'Step 1: Type your name · Step 2: Tap or drag free hours above.'
+            ) : !cleanName ? (
+              <>
+                <strong>
+                  {markedCount} {markedCount === 1 ? 'hour' : 'hours'} marked.
+                </strong>{' '}
+                Enter your name above to send.
+              </>
+            ) : markedCount === 0 ? (
+              'Tap or drag at least 1 free hour above.'
+            ) : (
+              <>
+                <strong>
+                  {markedCount} {markedCount === 1 ? 'hour' : 'hours'} marked.
+                </strong>{' '}
+                Everything travels inside the link.
+              </>
+            )}
           </p>
           <Button
             type="submit"

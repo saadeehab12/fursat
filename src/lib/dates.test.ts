@@ -28,6 +28,8 @@ describe('dates', () => {
     expect(fmtRange(11, 13, 'to')).toBe('11 am to 1 pm');
     expect(fmtRange(20, 24)).toBe('8 pm-12 am');
     expect(fmtRange(10, 24)).toBe('10 am-12 am');
+    expect(fmtRange(0, 24)).toBe('24 hours');
+    expect(fmtRange(0, 24, 'to')).toBe('All 24 hours');
   });
 
   it('fmtHour formats 24h hours', () => {
