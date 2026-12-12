@@ -6,7 +6,7 @@ import { HeroWindow } from '../components/HeroWindow';
 import { CopyIcon } from '../components/Icons';
 import { MessageBubble } from '../components/MessageBubble';
 import { OptionRow } from '../components/OptionRow';
-import { dayLabel, fmtHourShort, fmtRange, nowMinutes } from '../lib/dates';
+import { dayLabel, fmtRange, fmtSlotSpan, nowMinutes } from '../lib/dates';
 import { demoEvent } from '../lib/demo';
 import { buildResultMessage } from '../lib/message';
 import { encodeShortEvent } from '../lib/shortCodec';
@@ -306,8 +306,11 @@ export function Demo({
           ) : null}
 
           <div>
-            <p className="kicker" style={{ marginBottom: 8 }}>
+            <p className="kicker" style={{ marginBottom: 4 }}>
               Group overlap matrix (out of {simEvent.people.length})
+            </p>
+            <p className="field-hint" style={{ marginBottom: 8 }}>
+              Each box = 1 hour. Numbers show how many of the {simEvent.people.length} friends are free then.
             </p>
             <div
               className="demo-heatmap-grid"
@@ -329,7 +332,7 @@ export function Demo({
               ))}
               {hours.map((hour, hIdx) => (
                 <React.Fragment key={hour}>
-                  <div className="hour-label">{fmtHourShort(hour)}</div>
+                  <div className="hour-label">{fmtSlotSpan(hour)}</div>
                   {days.map((d) => {
                     const count = slotCounts[d.dayIndex * H + hIdx] ?? 0;
                     const isAll =

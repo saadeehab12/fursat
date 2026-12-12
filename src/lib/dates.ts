@@ -104,6 +104,17 @@ export function fmtHourShort(hour: number): string {
   return `${h12}${suffix}`;
 }
 
+export function fmtSlotSpan(hour: number): string {
+  const start = ((hour % 24) + 24) % 24;
+  const end = (start + 1) % 24;
+  const h12 = (h: number) => (h % 12 === 0 ? 12 : h % 12);
+  const p = (h: number) => (h < 12 ? 'a' : 'p');
+  if (p(start) === p(end)) {
+    return `${h12(start)}–${h12(end)}${p(end)}`;
+  }
+  return `${h12(start)}${p(start)}–${h12(end)}${p(end)}`;
+}
+
 export function fmtRange(
   startHour: number,
   endHour: number,

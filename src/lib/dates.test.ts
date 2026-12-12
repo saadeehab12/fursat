@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayLabel, fmtHour, fmtRange, nextMonday, parseISODate } from './dates';
+import { dayLabel, fmtHour, fmtRange, fmtSlotSpan, nextMonday, parseISODate } from './dates';
 
 describe('dates', () => {
   it('nextMonday returns the upcoming Monday and +7 when today is Monday', () => {
@@ -38,6 +38,14 @@ describe('dates', () => {
     expect(fmtHour(12)).toBe('12 pm');
     expect(fmtHour(14)).toBe('2 pm');
     expect(fmtHour(23)).toBe('11 pm');
+  });
+
+  it('fmtSlotSpan formats 1-hour slot rows unambiguously', () => {
+    expect(fmtSlotSpan(0)).toBe('12–1a');
+    expect(fmtSlotSpan(11)).toBe('11a–12p');
+    expect(fmtSlotSpan(12)).toBe('12–1p');
+    expect(fmtSlotSpan(14)).toBe('2–3p');
+    expect(fmtSlotSpan(23)).toBe('11p–12a');
   });
 
   it('parseISODate rejects impossible calendar dates', () => {

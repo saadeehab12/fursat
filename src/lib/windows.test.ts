@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PlanEvent } from '../types';
 import { demoEvent } from './demo';
 import { slotsToMask } from './slots';
-import { bestWindows } from './windows';
+import { bestWindows, hasFullGroupMatch } from './windows';
 
 describe('windows', () => {
   it('computes the exact 3 ranked windows for the 5-person demo fixture', () => {
@@ -73,5 +73,48 @@ describe('windows', () => {
     expect(bestWindows(onePerson)).toEqual([
       { day: 0, start: 14, end: 16, free: [0], busy: [] },
     ]);
+  });
+
+  it('hasFullGroupMatch returns true only when 2+ participants all share a free hour', () => {
+    expect(hasFullGroupMatch(demoEvent, bestWindows(demoEvent))).toBe(true);
+
+    const oneSlots = new Array(12).fill(false);
+    oneSlots[0] = true;
+    const onePerson: PlanEvent = {
+      v: 1,
+      id: 'solo01',
+      title: 'Solo',
+      start: '2026-12-14',
+      days: 3,
+      a: 14,
+      b: 18,
+      people: [{ name: 'Ali', mask: slotsToMask(oneSlots), u: 1 }],
+    };
+    expect(hasFullGroupMatch(onePerson, bestWindows(onePerson))).toBe(false);
+
+    const aSlots = new Array(12).fill(false);
+    aSlots[0] = true;
+    const bSlots = new Array(12).fill(false);
+    bSlots[1] = true;
+    const noOverlap: PlanEvent = {
+      ...onePerson,
+      people: [
+        { name: 'Ali', mask: slotsToMask(aSlots), u: 1 },
+        { name: 'Saad', mask: slotsToMask(bSlots), u: 2 },
+      ],
+    };
+    expect(hasFullGroupMatch(noOverlap, bestWindows(noOverlap))).toBe(false);
+
+    const cSlots = new Array(12).fill(false);
+    cSlots[0] = true;
+    const partialOnly: PlanEvent = {
+      ...onePerson,
+      people: [
+        { name: 'Ali', mask: slotsToMask(aSlots), u: 1 },
+        { name: 'Saad', mask: slotsToMask(bSlots), u: 2 },
+        { name: 'Hira', mask: slotsToMask(cSlots), u: 3 },
+      ],
+    };
+    expect(hasFullGroupMatch(partialOnly, bestWindows(partialOnly))).toBe(false);
   });
 });

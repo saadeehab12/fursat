@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
-import { fmtHour, fmtHourShort, fmtRange, type DayLabel } from '../lib/dates';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { fmtRange, fmtSlotSpan, type DayLabel } from '../lib/dates';
+import { CheckIcon } from './Icons';
 
 type AvailabilityGridProps = {
   days: DayLabel[];
@@ -42,6 +43,36 @@ export function AvailabilityGrid({
   const markedCount = value.reduce((acc, v) => (v ? acc + 1 : acc), 0);
   const rangeCaption =
     hours.length > 0 ? fmtRange(hours[0], hours[hours.length - 1] + 1, 'to') : '';
+
+  const sampleHour = hours[0] ?? 14;
+  const sampleSpan = fmtSlotSpan(sampleHour);
+  const sampleFullRange = fmtRange(sampleHour, sampleHour + 1, 'to');
+  const sampleDayShort = days[0]?.short ?? 'Mon';
+  const sampleDayLong = days[0]?.long ?? 'Monday';
+
+  const selectedDaySummaries = useMemo(() => {
+    const parts: string[] = [];
+    for (const d of days) {
+      const dayRanges: string[] = [];
+      let runStart: number | null = null;
+      for (let h = 0; h < H; h++) {
+        const isOn = Boolean(value[d.dayIndex * H + h]);
+        if (isOn && runStart === null) {
+          runStart = hours[h];
+        } else if (!isOn && runStart !== null) {
+          dayRanges.push(fmtRange(runStart, hours[h - 1] + 1));
+          runStart = null;
+        }
+      }
+      if (runStart !== null && H > 0) {
+        dayRanges.push(fmtRange(runStart, hours[H - 1] + 1));
+      }
+      if (dayRanges.length > 0) {
+        parts.push(`${d.short} ${dayRanges.join(', ')}`);
+      }
+    }
+    return parts;
+  }, [days, hours, H, value]);
 
   function setSlot(idx: number, nextState: boolean) {
     if (readOnly) return;
@@ -141,11 +172,18 @@ export function AvailabilityGrid({
     .filter(Boolean)
     .join(' ');
 
+  const visibleSummary =
+    selectedDaySummaries.length <= 4
+      ? selectedDaySummaries.join(' · ')
+      : `${selectedDaySummaries.slice(0, 4).join(' · ')} (+${selectedDaySummaries.length - 4} more days)`;
+
   return (
     <section className="grid-section" aria-label="Availability grid">
       <p className="grid-tip">
-        Tap or drag across hours you&apos;re free. Tap a day header (like{' '}
-        <strong>{days[0]?.short ?? 'Mon'}</strong>) to fill that whole day
+        <strong>Each square = 1 hour</strong> (for example, row{' '}
+        <strong>{sampleSpan}</strong> under <strong>{sampleDayShort}</strong>{' '}
+        means {sampleDayLong} {sampleFullRange}). Tap or drag across when
+        you&apos;re free, or tap a day name to fill that whole day
         {isWide ? ' · Swipe sideways for more days' : ''}.
       </p>
 
@@ -158,7 +196,7 @@ export function AvailabilityGrid({
           </span>
           <span className="legend-item">
             <span className="legend-swatch is-free" aria-hidden="true">
-              <span className="slot-cell-dot" />
+              <CheckIcon size={11} />
             </span>
             Free
           </span>
@@ -179,7 +217,9 @@ export function AvailabilityGrid({
           role="group"
           aria-label="Hours availability selector"
         >
-          <div className="grid-corner" aria-hidden="true" />
+          <div className="grid-corner" aria-hidden="true">
+            <span className="grid-corner-label">1h slot</span>
+          </div>
           {days.map((d) => (
             <button
               key={d.iso}
@@ -197,7 +237,7 @@ export function AvailabilityGrid({
           {hours.map((hour, hIdx) => (
             <React.Fragment key={hour}>
               <div className="hour-label" aria-hidden="true">
-                {fmtHourShort(hour)}
+                {fmtSlotSpan(hour)}
               </div>
               {days.map((d) => {
                 const slotIdx = d.dayIndex * H + hIdx;
@@ -209,15 +249,13 @@ export function AvailabilityGrid({
                     data-slot={slotIdx}
                     className="slot-cell"
                     aria-pressed={isFree}
-                    aria-label={`${d.long} ${fmtHour(hour)}, ${isFree ? 'free' : 'busy'}`}
+                    aria-label={`${d.long} ${fmtRange(hour, hour + 1, 'to')}, ${isFree ? 'free' : 'busy'}`}
                     disabled={readOnly}
                     onPointerDown={(e) => handlePointerDown(e, slotIdx)}
                     onClick={(e) => handleCellClick(e, slotIdx)}
                     onKeyDown={(e) => handleCellKeyDown(e, d.dayIndex, hIdx)}
                   >
-                    {isFree ? (
-                      <span className="slot-cell-dot" aria-hidden="true" />
-                    ) : null}
+                    {isFree ? <CheckIcon size={15} /> : null}
                   </button>
                 );
               })}
@@ -225,6 +263,23 @@ export function AvailabilityGrid({
           ))}
         </div>
       </div>
+
+      {!readOnly ? (
+        <div className="grid-readout" aria-live="polite">
+          {markedCount === 0 ? (
+            <>
+              No hours picked yet — tap any square above to mark <strong>1 free hour</strong>.
+            </>
+          ) : (
+            <>
+              <strong>
+                Your free {markedCount === 1 ? 'hour' : 'hours'} ({markedCount}h):
+              </strong>{' '}
+              {visibleSummary}
+            </>
+          )}
+        </div>
+      ) : null}
     </section>
   );
 }

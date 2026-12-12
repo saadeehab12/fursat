@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
 import { Toast } from './components/Toast';
@@ -25,6 +25,7 @@ export default function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const [planView, setPlanView] = useState<'pick' | 'results'>('pick');
   const [toast, setToast] = useState<string | null>(null);
+  const zCacheRef = useRef<Map<string, PlanEvent>>(new Map());
   const [asyncDecoded, setAsyncDecoded] = useState<{
     payload: string;
     event: PlanEvent | null;
@@ -53,10 +54,18 @@ export default function App() {
 
   useEffect(() => {
     if (route.screen === 'plan' && route.kind === 'z') {
+      const cached = zCacheRef.current.get(route.payload);
+      if (cached) {
+        setAsyncDecoded({ payload: route.payload, event: cached, loading: false });
+        return undefined;
+      }
       let cancelled = false;
       setAsyncDecoded({ payload: route.payload, event: null, loading: true });
       decodeCompressedEvent(route.payload).then((ev) => {
         if (!cancelled) {
+          if (ev) {
+            zCacheRef.current.set(route.payload, ev);
+          }
           setAsyncDecoded({ payload: route.payload, event: ev, loading: false });
         }
       });
@@ -141,10 +150,16 @@ export default function App() {
           event={activeEvent}
           linkKind={linkKind}
           currentPayload={payload}
-          onLinkUpdated={(nextKind, nextPayload) => {
+          onLinkUpdated={(nextKind, nextPayload, ev) => {
+            if (nextKind === 'z') {
+              zCacheRef.current.set(nextPayload, ev);
+            }
             navigateHash(formatPlanHash(nextPayload, nextKind), true);
           }}
-          onMerged={(_merged, nextKind, nextPayload) => {
+          onMerged={(merged, nextKind, nextPayload) => {
+            if (nextKind === 'z') {
+              zCacheRef.current.set(nextPayload, merged);
+            }
             navigateHash(formatPlanHash(nextPayload, nextKind));
           }}
           onChangeSlots={() => setPlanView('pick')}
@@ -158,7 +173,10 @@ export default function App() {
       <Pick
         event={activeEvent}
         linkKind={linkKind}
-        onSubmitted={(_updated, nextKind, nextPayload) => {
+        onSubmitted={(updated, nextKind, nextPayload) => {
+          if (nextKind === 'z') {
+            zCacheRef.current.set(nextPayload, updated);
+          }
           setPlanView('results');
           navigateHash(formatPlanHash(nextPayload, nextKind));
         }}
@@ -205,6 +223,10 @@ export default function App() {
 
     if (route.screen === 'plan') {
       if (route.kind === 'z') {
+        const cached = zCacheRef.current.get(route.payload);
+        if (cached) {
+          return renderPlanScreen(cached, 'z', route.payload);
+        }
         if (!asyncDecoded || asyncDecoded.loading || asyncDecoded.payload !== route.payload) {
           return (
             <section className="surface-card" style={{ maxWidth: 480, margin: '0 auto' }}>

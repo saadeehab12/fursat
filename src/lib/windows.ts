@@ -57,3 +57,8 @@ export function bestWindows(ev: PlanEvent, limit = 3, minHours = 1): Win[] {
   }
   return picked;
 }
+
+export function hasFullGroupMatch(ev: PlanEvent, wins: Win[]): boolean {
+  if (ev.people.length < 2) return false;
+  return wins.some((w) => w.free.length === ev.people.length);
+}

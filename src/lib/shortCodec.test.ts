@@ -69,18 +69,60 @@ describe('shortCodec', () => {
     }
   });
 
-  it('extractLinkFromInput parses g, s, and z links cleanly', () => {
+  it('extractLinkFromInput parses g, s, and z links cleanly and ignores trailing punctuation', () => {
     expect(extractLinkFromInput('https://fursat.vercel.app/#/g/abc_123-XYZ')).toEqual({
       kind: 'g',
       payload: 'abc_123-XYZ',
     });
-    expect(extractLinkFromInput('https://fursat.vercel.app/#/s/short_123')).toEqual({
+    expect(extractLinkFromInput('https://fursat.vercel.app/#/s/short_123.')).toEqual({
       kind: 's',
       payload: 'short_123',
     });
-    expect(extractLinkFromInput('https://fursat.vercel.app/#/z/zip_123')).toEqual({
+    expect(extractLinkFromInput('Join here: (https://fursat.vercel.app/#/z/zip_123)!')).toEqual({
       kind: 'z',
       payload: 'zip_123',
     });
+  });
+
+  it('roundtrips standard (#/g/) <-> shortest (#/s/ or #/z/) toggling on 24h multi-person plans', async () => {
+    const slots = new Array<boolean>(7 * 24).fill(false);
+    slots[3 * 24 + 17] = true;
+    slots[3 * 24 + 18] = true;
+    const mask = slotsToMask(slots);
+
+    const plan: PlanEvent = {
+      v: 1,
+      id: 'tog123',
+      title: 'All Night Hackathon',
+      start: '2026-12-14',
+      days: 7,
+      a: 0,
+      b: 24,
+      people: Array.from({ length: 6 }, (_, i) => ({
+        name: `Dev ${i + 1}`,
+        mask,
+        u: 2000 + i,
+      })),
+    };
+
+    const std = encodeEvent(plan);
+    expect(std.ok).toBe(true);
+    const shortest = await encodeShortestLink(plan);
+    expect(shortest.ok).toBe(true);
+
+    if (std.ok && shortest.ok) {
+      expect(shortest.payload.length).toBeLessThan(std.payload.length);
+      const fromShort =
+        shortest.kind === 'z'
+          ? await decodeCompressedEvent(shortest.payload)
+          : decodeShortEvent(shortest.payload);
+      expect(fromShort).toEqual(plan);
+
+      const backToStd = encodeEvent(fromShort!);
+      expect(backToStd.ok).toBe(true);
+      if (backToStd.ok) {
+        expect(backToStd.payload).toBe(std.payload);
+      }
+    }
   });
 });

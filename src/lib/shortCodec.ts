@@ -184,10 +184,11 @@ async function deflateBytes(input: Uint8Array): Promise<Uint8Array | null> {
   if (typeof CompressionStream === 'undefined') return null;
   try {
     const cs = new CompressionStream('deflate-raw');
+    const bufPromise = new Response(cs.readable).arrayBuffer();
     const writer = cs.writable.getWriter();
     await writer.write(new Uint8Array(input));
     await writer.close();
-    const buf = await new Response(cs.readable).arrayBuffer();
+    const buf = await bufPromise;
     return new Uint8Array(buf);
   } catch {
     return null;
@@ -198,10 +199,11 @@ async function inflateBytes(input: Uint8Array): Promise<Uint8Array | null> {
   if (typeof DecompressionStream === 'undefined') return null;
   try {
     const ds = new DecompressionStream('deflate-raw');
+    const bufPromise = new Response(ds.readable).arrayBuffer();
     const writer = ds.writable.getWriter();
     await writer.write(new Uint8Array(input));
     await writer.close();
-    const buf = await new Response(ds.readable).arrayBuffer();
+    const buf = await bufPromise;
     return new Uint8Array(buf);
   } catch {
     return null;
@@ -258,7 +260,8 @@ export function extractLinkFromInput(input: string): ExtractedLink | null {
     const hIdx = trimmed.indexOf(hashMarker);
     if (hIdx !== -1) {
       const rest = trimmed.slice(hIdx + hashMarker.length).trim();
-      const cleaned = rest.split(/[\s?#]/)[0] ?? '';
+      const match = rest.match(/^[A-Za-z0-9_-]+/);
+      const cleaned = match ? match[0] : '';
       return cleaned ? { kind, payload: cleaned } : null;
     }
 
@@ -266,7 +269,8 @@ export function extractLinkFromInput(input: string): ExtractedLink | null {
     const pIdx = trimmed.indexOf(pathMarker);
     if (pIdx !== -1) {
       const rest = trimmed.slice(pIdx + pathMarker.length).trim();
-      const cleaned = rest.split(/[\s?#]/)[0] ?? '';
+      const match = rest.match(/^[A-Za-z0-9_-]+/);
+      const cleaned = match ? match[0] : '';
       return cleaned ? { kind, payload: cleaned } : null;
     }
   }

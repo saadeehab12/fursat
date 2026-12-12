@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
+import { ConfettiBurst } from '../components/ConfettiBurst';
 import { HeroWindow } from '../components/HeroWindow';
 import { CopyIcon, ShareIcon } from '../components/Icons';
 import { MessageBubble } from '../components/MessageBubble';
@@ -18,7 +19,7 @@ import {
 } from '../lib/shortCodec';
 import { maskToSlots } from '../lib/slots';
 import { savePlan } from '../lib/storage';
-import { bestWindows } from '../lib/windows';
+import { bestWindows, hasFullGroupMatch } from '../lib/windows';
 import { formatPlanHash } from '../router';
 import { useTheme } from '../themes';
 import type { PlanEvent } from '../types';
@@ -27,7 +28,7 @@ type ResultsProps = {
   event: PlanEvent;
   linkKind: 'g' | 's' | 'z';
   currentPayload: string;
-  onLinkUpdated: (kind: 'g' | 's' | 'z', payload: string) => void;
+  onLinkUpdated: (kind: 'g' | 's' | 'z', payload: string, ev: PlanEvent) => void;
   onMerged: (merged: PlanEvent, kind: 'g' | 's' | 'z', payload: string) => void;
   onChangeSlots: () => void;
   onHome: () => void;
@@ -77,6 +78,8 @@ export function Results({
   const wins = useMemo(() => bestWindows(event, 3, 1), [event]);
   const isInviteOnly = event.people.length === 1;
   const hasNoOverlap = event.people.length !== 1 && wins.length === 0;
+  const isFullMatch =
+    !isInviteOnly && !hasNoOverlap && hasFullGroupMatch(event, wins);
   const totalSlots = event.days * (event.b - event.a);
 
   useEffect(() => {
@@ -84,6 +87,11 @@ export function Results({
   }, [event]);
 
   const activeWin = wins[selectedWinIdx] ?? wins[0];
+  const primaryWin = wins[0];
+  const celebrationKey =
+    isFullMatch && primaryWin
+      ? `${event.id}:${event.people.length}:${primaryWin.day}-${primaryWin.start}-${primaryWin.end}`
+      : null;
 
   const isShortActive = linkKind === 's' || linkKind === 'z';
   const stdPreview = useMemo(() => encodeEvent(event), [event]);
@@ -122,7 +130,7 @@ export function Results({
           onToast('Standard link exceeds 2000 chars — keeping short link.');
           return;
         }
-        onLinkUpdated('g', stdPreview.payload);
+        onLinkUpdated('g', stdPreview.payload, event);
         onToast('Switched to standard link');
       } else {
         const best = await encodeShortestLink(event);
@@ -130,7 +138,19 @@ export function Results({
           onToast('This plan has too many replies for one link.');
           return;
         }
-        onLinkUpdated(best.kind, best.payload);
+        if (best.kind === 'z') {
+          const verified = await decodeCompressedEvent(best.payload);
+          if (!verified) {
+            if (shtPreview.ok) {
+              onLinkUpdated('s', shtPreview.payload, event);
+              onToast('Shortened group link!');
+              return;
+            }
+            onToast('Could not compress link — try again.');
+            return;
+          }
+        }
+        onLinkUpdated(best.kind, best.payload, event);
         onToast('Shortened group link!');
       }
     } finally {
@@ -227,6 +247,13 @@ export function Results({
     );
   }
 
+  const linkBadge =
+    linkKind === 'z'
+      ? 'Compressed (#/z/)'
+      : linkKind === 's'
+        ? 'Binary (#/s/)'
+        : 'Standard (#/g/)';
+
   const shortLinkControl = (
     <div className="short-link-box">
       <div className="short-link-info">
@@ -235,10 +262,10 @@ export function Results({
         </span>
         <span className="short-link-meta">
           {isShortActive
-            ? `${currentLen} chars${savingsPct > 0 ? ` (${savingsPct}% shorter)` : ''}`
+            ? `${linkBadge} · ${currentLen} chars${savingsPct > 0 ? ` (${savingsPct}% shorter)` : ''}`
             : shtPreview.ok
-              ? `Now ${currentLen} chars · shrink to ~${shtPreview.payload.length} chars`
-              : `${currentLen} chars`}
+              ? `${linkBadge} · ${currentLen} chars → shrink to ~${shtPreview.payload.length} chars`
+              : `${linkBadge} · ${currentLen} chars`}
         </span>
       </div>
       <button
@@ -386,8 +413,10 @@ export function Results({
 
   return (
     <>
+      <ConfettiBurst triggerKey={celebrationKey} />
       <section>
         <p className="kicker">
+          {isFullMatch ? '100% match · ' : ''}
           {event.title} · {config.resultsKicker}
         </p>
         <h1 className="display-h1" style={{ marginTop: 4 }}>
