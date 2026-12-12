@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AvailabilityGrid } from '../components/AvailabilityGrid';
 import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
@@ -6,6 +6,7 @@ import { Field } from '../components/Field';
 import { SendIcon } from '../components/Icons';
 import { encodeEvent } from '../lib/codec';
 import { dayLabel, fmtRange, nowMinutes } from '../lib/dates';
+import { submitReplyToCloud, summarizePersonSlots } from '../lib/planSync';
 import { encodeShortestLink } from '../lib/shortCodec';
 import { maskToSlots, slotsToMask } from '../lib/slots';
 import { getSavedName, savePlan, setSavedName } from '../lib/storage';
@@ -15,8 +16,8 @@ import type { Person, PlanEvent } from '../types';
 
 type PickProps = {
   event: PlanEvent;
-  linkKind: 'g' | 's' | 'z';
-  onSubmitted: (updated: PlanEvent, kind: 'g' | 's' | 'z', payload: string) => void;
+  linkKind: 'p' | 'g' | 's' | 'z';
+  onSubmitted: (updated: PlanEvent, kind: 'p' | 'g' | 's' | 'z', payload: string) => void;
   onSeeResults: () => void;
   onToast: (msg: string) => void;
 };
@@ -56,7 +57,11 @@ export function Pick({
       : new Array<boolean>(totalSlots).fill(false);
   });
 
+  const lastInitPlanRef = useRef<string>(`${event.id}:${totalSlots}`);
   useEffect(() => {
+    const key = `${event.id}:${totalSlots}`;
+    if (lastInitPlanRef.current === key) return;
+    lastInitPlanRef.current = key;
     const clean = getSavedName().trim().toLowerCase();
     const found = clean
       ? event.people.find((p) => p.name.trim().toLowerCase() === clean)
@@ -116,10 +121,39 @@ export function Pick({
         people: nextPeople,
       };
 
-      if (linkKind === 's' || linkKind === 'z') {
+      let cloudOk = false;
+      if (event.id !== 'demo01') {
+        try {
+          await submitReplyToCloud(event, updatedPerson);
+          cloudOk = true;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '';
+          if (msg.includes('operationType')) {
+            throw err;
+          }
+          if (linkKind === 'p') {
+            onToast('Offline right now — switching to offline link.');
+          }
+        }
+      }
+
+      if (linkKind === 'p' && cloudOk) {
+        setSavedName(finalName);
+        savePlan(updatedEvent);
+        onSubmitted(updatedEvent, 'p', event.id);
+        return;
+      }
+
+      if (linkKind === 's' || linkKind === 'z' || linkKind === 'p') {
         const res = await encodeShortestLink(updatedEvent);
         if (!res.ok) {
-          onToast('This plan has too many replies for one link. Start a new plan.');
+          if (cloudOk) {
+            setSavedName(finalName);
+            savePlan(updatedEvent);
+            onSubmitted(updatedEvent, 'p', event.id);
+            return;
+          }
+          onToast('Too many replies for an offline link while disconnected.');
           return;
         }
         setSavedName(finalName);
@@ -136,10 +170,15 @@ export function Pick({
         return;
       }
 
-      // Auto-upgrade to shorter encoding if standard exceeds 2000 chars
       const shortFallback = await encodeShortestLink(updatedEvent);
       if (!shortFallback.ok) {
-        onToast('This plan has too many replies for one link. Start a new plan.');
+        if (cloudOk) {
+          setSavedName(finalName);
+          savePlan(updatedEvent);
+          onSubmitted(updatedEvent, 'p', event.id);
+          return;
+        }
+        onToast('Too many replies for an offline link while disconnected.');
         return;
       }
       setSavedName(finalName);
@@ -244,7 +283,9 @@ export function Pick({
                   <strong>
                     {markedCount} {markedCount === 1 ? 'hour' : 'hours'} marked.
                   </strong>{' '}
-                  Everything travels inside the link.
+                  {linkKind === 'p'
+                    ? 'Updates the shared link live for everyone.'
+                    : 'Everything travels inside the link.'}
                 </>
               )}
             </p>
@@ -294,11 +335,15 @@ export function Pick({
                   const count = maskToSlots(person.mask, totalSlots).filter(
                     Boolean,
                   ).length;
+                  const summary = summarizePersonSlots(days, hours, person.mask, 2);
                   return (
                     <div key={person.name} className="roster-item">
                       <span className="roster-left">
                         <Avatar name={person.name} index={idx} />
-                        <span className="roster-name">{person.name}</span>
+                        <span className="roster-text">
+                          <span className="roster-name">{person.name}</span>
+                          {summary ? <span className="roster-sub">{summary}</span> : null}
+                        </span>
                       </span>
                       <span className="roster-count">{count}h free</span>
                     </div>

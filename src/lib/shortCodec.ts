@@ -247,7 +247,7 @@ export async function decodeCompressedEvent(payload: string): Promise<PlanEvent 
 }
 
 export type ExtractedLink = {
-  kind: 'g' | 's' | 'z';
+  kind: 'p' | 'g' | 's' | 'z';
   payload: string;
 };
 
@@ -255,7 +255,7 @@ export function extractLinkFromInput(input: string): ExtractedLink | null {
   const trimmed = input.trim();
   if (!trimmed) return null;
 
-  for (const kind of ['g', 's', 'z'] as const) {
+  for (const kind of ['p', 'g', 's', 'z'] as const) {
     const hashMarker = `#/${kind}/`;
     const hIdx = trimmed.indexOf(hashMarker);
     if (hIdx !== -1) {

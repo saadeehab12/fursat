@@ -4,13 +4,14 @@ import { Field } from '../components/Field';
 import { LinkIcon } from '../components/Icons';
 import { encodeEvent, generatePlanId } from '../lib/codec';
 import { dayLabel, fmtHour, fmtRange, nextMonday, parseISODate, todayISO } from '../lib/dates';
+import { ensurePlanInCloud } from '../lib/planSync';
 import { encodeShortEvent } from '../lib/shortCodec';
 import { getRecentPlans, savePlan } from '../lib/storage';
 import { useTheme } from '../themes';
 import type { PlanEvent } from '../types';
 
 type CreateProps = {
-  onCreated: (ev: PlanEvent, payload: string, useShort: boolean) => void;
+  onCreated: (ev: PlanEvent, payload: string, kind: 'p' | 's' | 'g') => void;
   onOpenRecent: (ev: PlanEvent) => void;
   onOpenDemo: () => void;
   onToast: (msg: string) => void;
@@ -34,7 +35,8 @@ export function Create({
   const [customDaysInput, setCustomDaysInput] = useState<string>('6');
   const [hourA, setHourA] = useState<number>(14);
   const [hourB, setHourB] = useState<number>(20);
-  const [preferShort, setPreferShort] = useState<boolean>(true);
+  const [preferLive, setPreferLive] = useState<boolean>(true);
+  const [creating, setCreating] = useState<boolean>(false);
   const [titleError, setTitleError] = useState('');
   const [daysError, setDaysError] = useState('');
   const [dateError, setDateError] = useState('');
@@ -49,7 +51,7 @@ export function Create({
     const lastDay = dayLabel(start, Math.max(0, days - 1));
     const sampleEv: PlanEvent = {
       v: 1,
-      id: 'sample',
+      id: 'sample12',
       title: title.trim() || 'Quiz prep',
       start,
       days,
@@ -118,8 +120,9 @@ export function Create({
     return `To ${fmtHour(h)}`;
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (creating) return;
     const cleanTitle = title.replace(/[\x00-\x1f\x7f]/g, '').trim();
     let hasError = false;
 
@@ -158,23 +161,41 @@ export function Create({
       people: [],
     };
 
-    if (preferShort) {
+    setCreating(true);
+    try {
+      if (preferLive) {
+        try {
+          await ensurePlanInCloud(ev);
+          savePlan(ev);
+          onCreated(ev, ev.id, 'p');
+          return;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '';
+          if (msg.includes('operationType')) {
+            throw err;
+          }
+          onToast('Using offline short link while disconnected.');
+        }
+      }
+
       const sht = encodeShortEvent(ev);
       if (sht.ok) {
         savePlan(ev);
-        onCreated(ev, sht.payload, true);
+        onCreated(ev, sht.payload, 's');
         return;
       }
-    }
 
-    const res = encodeEvent(ev);
-    if (!res.ok) {
-      onToast('Link is too long for that size. Try fewer days.');
-      return;
-    }
+      const res = encodeEvent(ev);
+      if (!res.ok) {
+        onToast('Link is too long for that size. Try fewer days.');
+        return;
+      }
 
-    savePlan(ev);
-    onCreated(ev, res.payload, false);
+      savePlan(ev);
+      onCreated(ev, res.payload, 'g');
+    } finally {
+      setCreating(false);
+    }
   }
 
   return (
@@ -317,25 +338,31 @@ export function Create({
 
           <div className="short-link-box">
             <div className="short-link-info">
-              <span className="short-link-title">Use shorter group link</span>
+              <span className="short-link-title">Live shared link</span>
               <span className="short-link-meta">
-                Compact binary URL (~{previewStats.shtLen} chars vs{' '}
-                {previewStats.stdLen} chars)
+                {preferLive
+                  ? 'One short link (#/p/…) — updates live for everyone'
+                  : `Offline URL-only snapshot (~${previewStats.shtLen} chars)`}
               </span>
             </div>
             <button
               type="button"
               className="quick-toggle"
-              aria-pressed={preferShort}
-              onClick={() => setPreferShort((v) => !v)}
+              aria-pressed={preferLive}
+              onClick={() => setPreferLive((v) => !v)}
             >
-              {preferShort ? 'Shorter ON' : 'Standard'}
+              {preferLive ? 'Live ON' : 'Offline only'}
             </button>
           </div>
 
           <div className="panel-footer">
-            <Button type="submit" variant="primary" icon={<LinkIcon />}>
-              Make the link
+            <Button
+              type="submit"
+              variant="primary"
+              icon={<LinkIcon />}
+              disabled={creating}
+            >
+              {creating ? 'Creating link...' : 'Make the link'}
             </Button>
           </div>
         </form>
@@ -358,9 +385,9 @@ export function Create({
           </div>
 
           <div className="how-strip">
-            <strong>How sharing works:</strong> Once you make the link, you
-            mark your own hours first, then copy the WhatsApp message. Everyone&apos;s
-            replies travel inside the link.
+            <strong>How sharing works:</strong> Share one link in your group
+            chat. Whenever any friend marks their hours, everyone with that same
+            original link sees the update live.
           </div>
 
           {recentPlans.length > 0 ? (

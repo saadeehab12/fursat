@@ -1,0 +1,86 @@
+{
+  "entities": {
+    "Plan": {
+      "title": "Plan",
+      "description": "Shared group scheduling plan addressed by link ID",
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "integer",
+          "description": "Schema version (1)"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "start": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "days": {
+          "type": "integer",
+          "description": "Number of days (1 to 60)"
+        },
+        "a": {
+          "type": "integer",
+          "description": "Start hour (0 to 23)"
+        },
+        "b": {
+          "type": "integer",
+          "description": "Exclusive end hour (1 to 24)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["v", "id", "title", "start", "days", "a", "b", "createdAt"]
+    },
+    "Reply": {
+      "title": "Reply",
+      "description": "Participant availability bitmask reply for a plan",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "mask": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "mask", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/plans/{planId}": {
+      "schema": {
+        "$ref": "#/entities/Plan"
+      },
+      "description": "Immutable plan configuration shared via link ID"
+    },
+    "/plans/{planId}/replies/{replyId}": {
+      "schema": {
+        "$ref": "#/entities/Reply"
+      },
+      "description": "Participant free-hour masks synced live for everyone with the link"
+    }
+  }
+}

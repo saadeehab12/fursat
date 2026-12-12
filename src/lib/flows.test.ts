@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { formatPlanHash, parseHash } from '../router';
 import type { PlanEvent } from '../types';
 import { decodeEvent, encodeEvent, generatePlanId } from './codec';
-import { nextMonday } from './dates';
+import { dayLabel, nextMonday } from './dates';
 import { demoEvent } from './demo';
 import { countNewReplies, mergeEvents } from './merge';
 import { buildWhatsAppMessage } from './message';
+import { replyDocId, summarizePersonSlots } from './planSync';
 import {
   decodeCompressedEvent,
   decodeShortEvent,
@@ -158,6 +159,13 @@ describe('end-to-end user flows', () => {
     expect(parseHash('#/')).toEqual({ screen: 'landing' });
     expect(parseHash('#/create')).toEqual({ screen: 'create' });
     expect(parseHash('#/demo')).toEqual({ screen: 'demo' });
+    expect(parseHash('#/p/abc12345')).toEqual({
+      screen: 'plan',
+      kind: 'p',
+      payload: 'abc12345',
+    });
+    expect(formatPlanHash('abc12345', 'p')).toBe('#/p/abc12345');
+    expect(parseHash('#/p/')).toEqual({ screen: 'not_found' });
     expect(parseHash('#/g/')).toEqual({ screen: 'not_found' });
     expect(parseHash('#/s/')).toEqual({ screen: 'not_found' });
     expect(parseHash('#/z/')).toEqual({ screen: 'not_found' });
@@ -360,5 +368,101 @@ describe('end-to-end user flows', () => {
         ? await decodeCompressedEvent(observerParsed!.payload)
         : decodeShortEvent(observerParsed!.payload);
     expect(observerDecoded).toEqual(allFour);
+  });
+
+  it('Flow 8: Live shared #/p/ link keeps same URL across users, generates safe replyDocId, and summarizes free slots clearly', () => {
+    // Deterministic case-insensitive doc IDs within Firestore 64-char limit
+    expect(replyDocId('  Ali Khan  ')).toBe(replyDocId('ali khan'));
+    expect(replyDocId('  Ali Khan  ')).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    const longUnicodeId = replyDocId('محمد عثمان علی خان');
+    expect(longUnicodeId.length).toBeLessThanOrEqual(64);
+    expect(longUnicodeId).toMatch(/^[A-Za-z0-9_-]+$/);
+
+    // Same original #/p/<id> link shared to multiple participants updates shared reply store
+    const sharedPlan: PlanEvent = {
+      v: 1,
+      id: generatePlanId(),
+      title: 'Friday Chai',
+      start: '2026-12-14',
+      days: 4,
+      a: 15,
+      b: 20,
+      people: [],
+    };
+    const originalUrl = `https://fursat.vercel.app/${formatPlanHash(sharedPlan.id, 'p')}`;
+    expect(extractLinkFromInput(originalUrl)).toEqual({
+      kind: 'p',
+      payload: sharedPlan.id,
+    });
+
+    const days = Array.from({ length: sharedPlan.days }, (_, d) =>
+      dayLabel(sharedPlan.start, d),
+    );
+    const hours = Array.from(
+      { length: sharedPlan.b - sharedPlan.a },
+      (_, i) => sharedPlan.a + i,
+    );
+    const H = hours.length;
+    const totalSlots = days.length * H;
+
+    const mkMask = (picks: Array<[number, number]>) => {
+      const arr = new Array<boolean>(totalSlots).fill(false);
+      for (const [d, h] of picks) arr[d * H + (h - sharedPlan.a)] = true;
+      return slotsToMask(arr);
+    };
+
+    const emptySummary = summarizePersonSlots(
+      days,
+      hours,
+      slotsToMask(new Array<boolean>(totalSlots).fill(false)),
+    );
+    expect(emptySummary).toBe('No hours marked');
+
+    // Organizer and 2 friends write to their own replyDocIds under the SAME plan ID
+    const cloudReplies = new Map<string, { name: string; mask: string; u: number }>();
+    cloudReplies.set(replyDocId('Ali'), {
+      name: 'Ali',
+      mask: mkMask([[0, 16], [0, 17], [3, 18], [3, 19]]),
+      u: 100,
+    });
+    cloudReplies.set(replyDocId('Maryam'), {
+      name: 'Maryam',
+      mask: mkMask([[3, 18], [3, 19]]),
+      u: 101,
+    });
+    cloudReplies.set(replyDocId('Saad'), {
+      name: 'Saad',
+      mask: mkMask([[1, 15], [3, 18]]),
+      u: 102,
+    });
+
+    // Ali updates his slots via the same replyDocId without duplicating himself
+    cloudReplies.set(replyDocId('ali'), {
+      name: 'Ali',
+      mask: mkMask([[0, 16], [0, 17], [3, 18]]),
+      u: 105,
+    });
+
+    expect(cloudReplies.size).toBe(3);
+
+    const liveForEveryone: PlanEvent = {
+      ...sharedPlan,
+      people: Array.from(cloudReplies.values()).sort((x, y) =>
+        x.name.localeCompare(y.name),
+      ),
+    };
+
+    expect(summarizePersonSlots(days, hours, liveForEveryone.people[0].mask)).toBe(
+      'Mon 4-6 pm · Thu 6-7 pm',
+    );
+    const wins = bestWindows(liveForEveryone);
+    expect(wins[0]).toMatchObject({
+      day: 3,
+      start: 18,
+      end: 19,
+      free: [0, 1, 2],
+      busy: [],
+    });
+    expect(hasFullGroupMatch(liveForEveryone, wins)).toBe(true);
   });
 });

@@ -7,9 +7,15 @@ import { CopyIcon, ShareIcon } from '../components/Icons';
 import { MessageBubble } from '../components/MessageBubble';
 import { OptionRow } from '../components/OptionRow';
 import { decodeEvent, encodeEvent } from '../lib/codec';
-import { dayLabel, fmtRange } from '../lib/dates';
+import { dayLabel, fmtRange, fmtSlotSpan } from '../lib/dates';
 import { countNewReplies, mergeEvents } from '../lib/merge';
 import { buildInviteMessage, buildResultMessage } from '../lib/message';
+import {
+  ensurePlanInCloud,
+  fetchPlanFromCloud,
+  submitReplyToCloud,
+  summarizePersonSlots,
+} from '../lib/planSync';
 import {
   decodeCompressedEvent,
   decodeShortEvent,
@@ -26,10 +32,10 @@ import type { PlanEvent } from '../types';
 
 type ResultsProps = {
   event: PlanEvent;
-  linkKind: 'g' | 's' | 'z';
+  linkKind: 'p' | 'g' | 's' | 'z';
   currentPayload: string;
-  onLinkUpdated: (kind: 'g' | 's' | 'z', payload: string, ev: PlanEvent) => void;
-  onMerged: (merged: PlanEvent, kind: 'g' | 's' | 'z', payload: string) => void;
+  onLinkUpdated: (kind: 'p' | 'g' | 's' | 'z', payload: string, ev: PlanEvent) => void;
+  onMerged: (merged: PlanEvent, kind: 'p' | 'g' | 's' | 'z', payload: string) => void;
   onChangeSlots: () => void;
   onHome: () => void;
   onToast: (msg: string) => void;
@@ -73,14 +79,36 @@ export function Results({
   const { config } = useTheme();
   const [pasteInput, setPasteInput] = useState('');
   const [selectedWinIdx, setSelectedWinIdx] = useState(0);
-  const [shortening, setShortening] = useState(false);
+  const [switchingLink, setSwitchingLink] = useState(false);
+
+  const H = event.b - event.a;
+  const totalSlots = event.days * H;
+
+  const days = useMemo(
+    () => Array.from({ length: event.days }, (_, d) => dayLabel(event.start, d)),
+    [event.start, event.days],
+  );
+  const hours = useMemo(
+    () => Array.from({ length: H }, (_, i) => event.a + i),
+    [event.a, H],
+  );
+
+  const slotCounts = useMemo(() => {
+    const counts = new Array<number>(totalSlots).fill(0);
+    for (const p of event.people) {
+      const arr = maskToSlots(p.mask, totalSlots);
+      for (let i = 0; i < totalSlots; i++) {
+        if (arr[i]) counts[i]++;
+      }
+    }
+    return counts;
+  }, [event.people, totalSlots]);
 
   const wins = useMemo(() => bestWindows(event, 3, 1), [event]);
   const isInviteOnly = event.people.length === 1;
   const hasNoOverlap = event.people.length !== 1 && wins.length === 0;
   const isFullMatch =
     !isInviteOnly && !hasNoOverlap && hasFullGroupMatch(event, wins);
-  const totalSlots = event.days * (event.b - event.a);
 
   useEffect(() => {
     setSelectedWinIdx(0);
@@ -93,6 +121,7 @@ export function Results({
       ? `${event.id}:${event.people.length}:${primaryWin.day}-${primaryWin.start}-${primaryWin.end}`
       : null;
 
+  const isLiveActive = linkKind === 'p';
   const isShortActive = linkKind === 's' || linkKind === 'z';
   const stdPreview = useMemo(() => encodeEvent(event), [event]);
   const shtPreview = useMemo(() => encodeShortEvent(event), [event]);
@@ -121,21 +150,33 @@ export function Results({
   const canWebShare =
     typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
-  async function handleToggleShortLink() {
-    if (shortening) return;
-    setShortening(true);
+  async function handleSwitchToLive() {
+    if (switchingLink) return;
+    setSwitchingLink(true);
     try {
-      if (isShortActive) {
-        if (!stdPreview.ok) {
-          onToast('Standard link exceeds 2000 chars — keeping short link.');
-          return;
-        }
-        onLinkUpdated('g', stdPreview.payload, event);
-        onToast('Switched to standard link');
-      } else {
+      await ensurePlanInCloud(event);
+      savePlan(event);
+      onLinkUpdated('p', event.id, event);
+      onToast('Switched to live shared link!');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('operationType')) {
+        throw err;
+      }
+      onToast('Could not reach live sync — keeping offline link.');
+    } finally {
+      setSwitchingLink(false);
+    }
+  }
+
+  async function handleToggleShortOrOffline() {
+    if (switchingLink) return;
+    setSwitchingLink(true);
+    try {
+      if (isLiveActive || !isShortActive) {
         const best = await encodeShortestLink(event);
         if (!best.ok) {
-          onToast('This plan has too many replies for one link.');
+          onToast('Too many replies for an offline snapshot — keep using the live link.');
           return;
         }
         if (best.kind === 'z') {
@@ -143,18 +184,33 @@ export function Results({
           if (!verified) {
             if (shtPreview.ok) {
               onLinkUpdated('s', shtPreview.payload, event);
-              onToast('Shortened group link!');
+              onToast(
+                isLiveActive
+                  ? 'Switched to offline short link snapshot'
+                  : 'Shortened group link!',
+              );
               return;
             }
-            onToast('Could not compress link — try again.');
+            onToast('Could not build offline snapshot — try again.');
             return;
           }
         }
         onLinkUpdated(best.kind, best.payload, event);
-        onToast('Shortened group link!');
+        onToast(
+          isLiveActive
+            ? 'Switched to offline short link snapshot'
+            : 'Shortened group link!',
+        );
+      } else {
+        if (!stdPreview.ok) {
+          onToast('Standard link exceeds 2000 chars — keeping short link.');
+          return;
+        }
+        onLinkUpdated('g', stdPreview.payload, event);
+        onToast('Switched to standard link');
       }
     } finally {
-      setShortening(false);
+      setSwitchingLink(false);
     }
   }
 
@@ -189,9 +245,23 @@ export function Results({
     }
 
     let friendEvent: PlanEvent | null = null;
-    if (extracted.kind === 'g') friendEvent = decodeEvent(extracted.payload);
-    else if (extracted.kind === 's') friendEvent = decodeShortEvent(extracted.payload);
-    else friendEvent = await decodeCompressedEvent(extracted.payload);
+    if (extracted.kind === 'p') {
+      try {
+        friendEvent = await fetchPlanFromCloud(extracted.payload);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('operationType')) {
+          throw err;
+        }
+        friendEvent = null;
+      }
+    } else if (extracted.kind === 'g') {
+      friendEvent = decodeEvent(extracted.payload);
+    } else if (extracted.kind === 's') {
+      friendEvent = decodeShortEvent(extracted.payload);
+    } else {
+      friendEvent = await decodeCompressedEvent(extracted.payload);
+    }
 
     if (!friendEvent) {
       onToast('That link looks broken.');
@@ -204,13 +274,48 @@ export function Results({
       return;
     }
 
+    const added = countNewReplies(event, merged);
+
+    if (isLiveActive) {
+      try {
+        await ensurePlanInCloud({ ...merged, people: [] });
+        const beforeByName = new Map(
+          event.people.map((p) => [p.name.trim().toLowerCase(), p]),
+        );
+        for (const p of merged.people) {
+          const prev = beforeByName.get(p.name.trim().toLowerCase());
+          if (!prev || prev.mask !== p.mask || p.u > prev.u) {
+            await submitReplyToCloud(merged, p);
+          }
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('operationType')) {
+          throw err;
+        }
+        onToast('Offline — saved merged reply locally.');
+      }
+      savePlan(merged);
+      setPasteInput('');
+      onMerged(merged, 'p', event.id);
+      onToast(
+        added > 0
+          ? `Merged ${added} new ${added === 1 ? 'reply' : 'replies'}`
+          : 'Already up to date',
+      );
+      return;
+    }
+
     if (isShortActive) {
       const encoded = await encodeShortestLink(merged);
       if (!encoded.ok) {
-        onToast('This plan has too many replies for one link. Start a new plan.');
+        onToast('Too many replies for an offline link. Switching to live link.');
+        await ensurePlanInCloud(merged);
+        savePlan(merged);
+        setPasteInput('');
+        onMerged(merged, 'p', event.id);
         return;
       }
-      const added = countNewReplies(event, merged);
       savePlan(merged);
       setPasteInput('');
       onMerged(merged, encoded.kind, encoded.payload);
@@ -224,7 +329,6 @@ export function Results({
 
     const stdEncoded = encodeEvent(merged);
     if (stdEncoded.ok) {
-      const added = countNewReplies(event, merged);
       savePlan(merged);
       setPasteInput('');
       onMerged(merged, 'g', stdEncoded.payload);
@@ -238,10 +342,13 @@ export function Results({
 
     const fallbackShort = await encodeShortestLink(merged);
     if (!fallbackShort.ok) {
-      onToast('This plan has too many replies for one link. Start a new plan.');
+      onToast('Too many replies for an offline link. Switching to live link.');
+      await ensurePlanInCloud(merged);
+      savePlan(merged);
+      setPasteInput('');
+      onMerged(merged, 'p', event.id);
       return;
     }
-    const added = countNewReplies(event, merged);
     savePlan(merged);
     setPasteInput('');
     onMerged(merged, fallbackShort.kind, fallbackShort.payload);
@@ -253,35 +360,59 @@ export function Results({
   }
 
   const linkBadge =
-    linkKind === 'z'
-      ? 'Compressed (#/z/)'
-      : linkKind === 's'
-        ? 'Binary (#/s/)'
-        : 'Standard (#/g/)';
+    linkKind === 'p'
+      ? `Live link (#/p/${event.id})`
+      : linkKind === 'z'
+        ? 'Compressed (#/z/)'
+        : linkKind === 's'
+          ? 'Binary (#/s/)'
+          : 'Standard (#/g/)';
 
   const shortLinkControl = (
     <div className="short-link-box">
       <div className="short-link-info">
         <span className="short-link-title">
-          {isShortActive ? 'Short link active' : 'Make group link shorter'}
+          {isLiveActive
+            ? 'Live shared link active'
+            : isShortActive
+              ? 'Offline short link'
+              : 'Offline standard link'}
         </span>
         <span className="short-link-meta">
-          {isShortActive
-            ? `${linkBadge} · ${currentLen} chars${savingsPct > 0 ? ` (${savingsPct}% shorter)` : ''}`
-            : shtPreview.ok
-              ? `${linkBadge} · ${currentLen} chars → shrink to ~${shtPreview.payload.length} chars`
-              : `${linkBadge} · ${currentLen} chars`}
+          {isLiveActive
+            ? `Same URL (#/p/${event.id}) updates live when anyone replies`
+            : isShortActive
+              ? `${linkBadge} · ${currentLen} chars${savingsPct > 0 ? ` (${savingsPct}% shorter)` : ''}`
+              : shtPreview.ok
+                ? `${linkBadge} · ${currentLen} chars`
+                : `${linkBadge} · ${currentLen} chars`}
         </span>
       </div>
-      <button
-        type="button"
-        className="quick-toggle"
-        aria-pressed={isShortActive}
-        disabled={shortening}
-        onClick={handleToggleShortLink}
-      >
-        {isShortActive ? 'Shorter ON' : 'Shorten link'}
-      </button>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {!isLiveActive ? (
+          <button
+            type="button"
+            className="quick-toggle"
+            disabled={switchingLink}
+            onClick={handleSwitchToLive}
+          >
+            Use live link
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="quick-toggle"
+          aria-pressed={isShortActive}
+          disabled={switchingLink}
+          onClick={handleToggleShortOrOffline}
+        >
+          {isLiveActive
+            ? 'Offline snapshot'
+            : isShortActive
+              ? 'Standard URL'
+              : 'Shorten link'}
+        </button>
+      </div>
     </div>
   );
 
@@ -289,8 +420,8 @@ export function Results({
     <details className="merge-details">
       <summary className="merge-summary">Add a friend&apos;s reply</summary>
       <p className="merge-help">
-        Two friends replied from an older link? Paste one friend&apos;s link
-        below to combine everyone&apos;s hours.
+        Someone replied via an offline link? Paste their link below to pull
+        their hours into this group result.
       </p>
       <form className="merge-form" onSubmit={handleMergeSubmit}>
         <label className="sr-only" htmlFor="merge-link-input">
@@ -311,6 +442,102 @@ export function Results({
     </details>
   );
 
+  const isWideGrid = days.length > 7;
+  const overlapMatrix = (
+    <div className="field">
+      <div className="field-label-row">
+        <span className="field-label">
+          Everyone&apos;s availability ({event.people.length})
+        </span>
+        <span className="field-hint">Highlighted = all free</span>
+      </div>
+      <div className="avail-grid-scroll">
+        <div
+          className={`demo-heatmap-grid${isWideGrid ? ' is-wide' : ''}`}
+          style={{ '--cols': days.length } as React.CSSProperties}
+          role="region"
+          aria-label="Group overlap matrix"
+        >
+          <div className="grid-corner">
+            <span className="grid-corner-label">1h slot</span>
+          </div>
+          {days.map((d) => (
+            <div
+              key={d.iso}
+              style={{
+                textAlign: 'center',
+                fontSize: 11,
+                fontWeight: 700,
+                color: 'var(--muted)',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'center',
+              }}
+            >
+              <span>{d.short}</span>
+              <span style={{ fontWeight: 500 }}>{d.dateNum}</span>
+            </div>
+          ))}
+          {hours.map((hour, hIdx) => (
+            <React.Fragment key={hour}>
+              <div className="hour-label">{fmtSlotSpan(hour)}</div>
+              {days.map((d) => {
+                const count = slotCounts[d.dayIndex * H + hIdx] ?? 0;
+                const isAll =
+                  event.people.length > 0 && count === event.people.length;
+                const cls = isAll
+                  ? 'heatmap-cell is-all'
+                  : count > 0
+                    ? 'heatmap-cell is-partial'
+                    : 'heatmap-cell';
+                return (
+                  <div
+                    key={`${d.iso}-${hour}`}
+                    className={cls}
+                    title={`${d.long} ${fmtRange(hour, hour + 1, 'to')}: ${count} of ${event.people.length} free`}
+                  >
+                    {count}
+                  </div>
+                );
+              })}
+            </React.Fragment>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
+  function renderRoster(activeWinFree?: number[]) {
+    return (
+      <div className="roster-list">
+        {event.people.map((person, idx) => {
+          const count = maskToSlots(person.mask, totalSlots).filter(Boolean).length;
+          const summary = summarizePersonSlots(days, hours, person.mask, 3);
+          const statusPrefix = activeWinFree
+            ? activeWinFree.includes(idx)
+              ? 'Free then · '
+              : 'Busy then · '
+            : '';
+          return (
+            <div key={person.name} className="roster-item">
+              <span className="roster-left">
+                <Avatar name={person.name} index={idx} />
+                <span className="roster-text">
+                  <span className="roster-name">{person.name}</span>
+                  {summary ? <span className="roster-sub">{summary}</span> : null}
+                </span>
+              </span>
+              <span className="roster-count">
+                {statusPrefix}
+                {count}h
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   if (isInviteOnly) {
     const onlyPerson = event.people[0];
     return (
@@ -320,26 +547,17 @@ export function Results({
           <h1 className="display-h1" style={{ marginTop: 4 }}>
             Invite your group
           </h1>
-          <p className="subtitle">{config.inviteSubtitle(onlyPerson.name)}</p>
+          <p className="subtitle">
+            {isLiveActive
+              ? `${config.inviteSubtitle(onlyPerson.name)} As friends open this link and submit, their slots appear here automatically.`
+              : config.inviteSubtitle(onlyPerson.name)}
+          </p>
         </section>
 
         <div className="results-split">
           <div className="surface-card">
-            <p className="kicker">Who&apos;s in so far</p>
-            <div className="roster-list">
-              {event.people.map((p, idx) => {
-                const count = maskToSlots(p.mask, totalSlots).filter(Boolean).length;
-                return (
-                  <div key={p.name} className="roster-item">
-                    <span className="roster-left">
-                      <Avatar name={p.name} index={idx} />
-                      <span className="roster-name">{p.name}</span>
-                    </span>
-                    <span className="roster-count">{count}h free</span>
-                  </div>
-                );
-              })}
-            </div>
+            <p className="kicker">Who&apos;s in so far ({event.people.length})</p>
+            {renderRoster()}
             <div className="inline-links" style={{ justifyContent: 'flex-start' }}>
               <Button variant="text" onClick={onChangeSlots}>
                 Change my slots
@@ -393,23 +611,43 @@ export function Results({
     return (
       <>
         <section>
-          <p className="kicker">{event.title}</p>
+          <p className="kicker">
+            {event.title} · {event.people.length} replies
+          </p>
           <h1 className="display-h1" style={{ marginTop: 4 }}>
             No shared hour yet
           </h1>
           <p className="subtitle">{config.noOverlapSubtitle}</p>
         </section>
 
-        <div className="surface-card" style={{ maxWidth: 540 }}>
-          <div className="actions-stack">
-            <Button variant="primary" onClick={onHome}>
-              Make a new plan
-            </Button>
-            <div className="inline-links">
-              <Button variant="text" onClick={onChangeSlots}>
+        <div className="results-split">
+          <div className="surface-card">
+            <div className="field">
+              <span className="field-label">
+                Group responses ({event.people.length})
+              </span>
+              {renderRoster()}
+            </div>
+            {overlapMatrix}
+          </div>
+
+          <div className="surface-card">
+            <p className="kicker">Share or update</p>
+            {shortLinkControl}
+            <div className="actions-stack">
+              <Button variant="primary" onClick={onChangeSlots}>
                 Change my slots
               </Button>
+              <Button variant="secondary" onClick={handleCopyLinkOnly}>
+                Copy shareable link
+              </Button>
+              <div className="inline-links">
+                <Button variant="text" onClick={onHome}>
+                  Make a new plan
+                </Button>
+              </div>
             </div>
+            {mergeBox}
           </div>
         </div>
       </>
@@ -470,26 +708,10 @@ export function Results({
             <span className="field-label">
               Group responses ({event.people.length})
             </span>
-            <div className="roster-list">
-              {event.people.map((person, idx) => {
-                const isFreeForSelected = activeWin.free.includes(idx);
-                const freeCount = maskToSlots(person.mask, totalSlots).filter(
-                  Boolean,
-                ).length;
-                return (
-                  <div key={person.name} className="roster-item">
-                    <span className="roster-left">
-                      <Avatar name={person.name} index={idx} />
-                      <span className="roster-name">{person.name}</span>
-                    </span>
-                    <span className="roster-count">
-                      {isFreeForSelected ? 'Free then' : 'Busy then'} · {freeCount}h total
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+            {renderRoster(activeWin.free)}
           </div>
+
+          {overlapMatrix}
         </div>
 
         <div className="surface-card">

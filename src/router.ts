@@ -2,7 +2,7 @@ export type Route =
   | { screen: 'landing' }
   | { screen: 'create' }
   | { screen: 'demo' }
-  | { screen: 'plan'; kind: 'g' | 's' | 'z'; payload: string }
+  | { screen: 'plan'; kind: 'p' | 'g' | 's' | 'z'; payload: string }
   | { screen: 'not_found' };
 
 export function parseHash(hash: string): Route {
@@ -16,7 +16,7 @@ export function parseHash(hash: string): Route {
   if (clean === '/demo') {
     return { screen: 'demo' };
   }
-  for (const kind of ['g', 's', 'z'] as const) {
+  for (const kind of ['p', 'g', 's', 'z'] as const) {
     const prefix = `/${kind}/`;
     if (clean.startsWith(prefix)) {
       const payload = clean.slice(prefix.length).split(/[?#]/)[0] ?? '';
@@ -31,7 +31,7 @@ export function parseHash(hash: string): Route {
 
 export function formatPlanHash(
   payload: string,
-  kind: 'g' | 's' | 'z' = 'g',
+  kind: 'p' | 'g' | 's' | 'z' = 'p',
 ): string {
   return `#/${kind}/${payload}`;
 }

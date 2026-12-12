@@ -28,7 +28,7 @@ export function Landing({ onNavigate }: LandingProps) {
     <>
       <section className="hero-split" aria-label="Introduction">
         <div className="hero-copy">
-          <p className="kicker">Zero-backend group scheduling</p>
+          <p className="kicker">One-link live group scheduling</p>
           <h1 className="display-hero">
             {theme === 'b'
               ? 'Kab free ho, bhai? Find the hour in one link.'
@@ -96,10 +96,10 @@ export function Landing({ onNavigate }: LandingProps) {
       <section id="how-it-works" aria-label="How Fursat works">
         <div className="section-head">
           <p className="kicker">How it works</p>
-          <h2 className="display-h1">Four steps, zero servers</h2>
+          <h2 className="display-h1">Four steps, zero sign-up</h2>
           <p className="subtitle">
-            Every reply accumulates inside the link itself — nothing is stored
-            in a database, and no one has to create an account.
+            Everyone uses the exact same short link — replies sync live in real
+            time, and nobody ever needs an account or app install.
           </p>
         </div>
 
@@ -117,8 +117,8 @@ export function Landing({ onNavigate }: LandingProps) {
             <span className="editorial-num">02</span>
             <h3 className="display-h3">Share one short link</h3>
             <p className="subtitle" style={{ marginTop: 0, fontSize: 14 }}>
-              Fursat packs the entire plan into the URL fragment and lets you
-              switch to compressed short links anytime.
+              Fursat gives your group one short link that updates live whenever
+              anyone adds slots — plus offline snapshot links if you prefer.
             </p>
           </article>
 
@@ -146,7 +146,7 @@ export function Landing({ onNavigate }: LandingProps) {
         <div className="proof-strip">
           <div className="proof-cell">
             <span className="proof-value">0</span>
-            <span className="proof-label">Servers, logins, or cookies</span>
+            <span className="proof-label">Sign-ups, passwords, or installs</span>
           </div>
           <div className="proof-cell">
             <span className="proof-value">24h</span>
@@ -171,11 +171,11 @@ export function Landing({ onNavigate }: LandingProps) {
 
         <div className="faq-grid">
           <article className="editorial-card">
-            <h3 className="display-h3">Where is our schedule stored?</h3>
+            <h3 className="display-h3">Does the original link update for everyone?</h3>
             <p className="subtitle" style={{ marginTop: 0, fontSize: 14 }}>
-              Nowhere on a server. Everything travels inside the URL{' '}
-              <code>#</code> fragment, which browsers never send in HTTP
-              requests.
+              Yes! Live links (<code>#/p/</code>) sync each friend&apos;s slots
+              in real time so everyone opening that same link sees every update
+              automatically.
             </p>
           </article>
 
@@ -184,18 +184,18 @@ export function Landing({ onNavigate }: LandingProps) {
               What if two friends reply at the same time?
             </h3>
             <p className="subtitle" style={{ marginTop: 0, fontSize: 14 }}>
-              Paste a friend&apos;s link into <strong>Add a friend&apos;s reply</strong>{' '}
-              on the Results screen to merge everyone together, or let Fursat
-              auto-merge locally.
+              On a live link, everyone&apos;s hours merge in real time without
+              forwarding new links. On offline links, paste a friend&apos;s URL
+              into <strong>Add a friend&apos;s reply</strong>.
             </p>
           </article>
 
           <article className="editorial-card">
-            <h3 className="display-h3">How does &ldquo;Make link shorter&rdquo; work?</h3>
+            <h3 className="display-h3">Can I use an offline URL-only link instead?</h3>
             <p className="subtitle" style={{ marginTop: 0, fontSize: 14 }}>
-              Toggle short-link mode on Results to pack schedules into binary +
-              deflate compression (<code>#/s/</code> or <code>#/z/</code>),
-              cutting URL length roughly in half offline.
+              Yes — toggle live mode off or tap <strong>Offline snapshot</strong>{' '}
+              on Results to pack everything into compressed URL fragments (
+              <code>#/s/</code> or <code>#/z/</code>).
             </p>
           </article>
 

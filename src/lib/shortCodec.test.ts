@@ -69,7 +69,11 @@ describe('shortCodec', () => {
     }
   });
 
-  it('extractLinkFromInput parses g, s, and z links cleanly and ignores trailing punctuation', () => {
+  it('extractLinkFromInput parses p, g, s, and z links cleanly and ignores trailing punctuation', () => {
+    expect(extractLinkFromInput('https://fursat.vercel.app/#/p/abc12345.')).toEqual({
+      kind: 'p',
+      payload: 'abc12345',
+    });
     expect(extractLinkFromInput('https://fursat.vercel.app/#/g/abc_123-XYZ')).toEqual({
       kind: 'g',
       payload: 'abc_123-XYZ',

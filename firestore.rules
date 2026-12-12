@@ -1,0 +1,100 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPlanId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 32 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidReplyId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function parentPlanExists(planId) {
+      return exists(/databases/$(database)/documents/plans/$(planId));
+    }
+
+    function validMaskLengthForPlan(mask, planId) {
+      let plan = get(/databases/$(database)/documents/plans/$(planId)).data;
+      let totalSlots = plan.days * (plan.b - plan.a);
+      let byteLen = int((totalSlots + 7) / 8);
+      let expectedChars = int((byteLen * 4 + 2) / 3);
+      return mask.size() == expectedChars;
+    }
+
+    function isValidPlan(data, planId) {
+      return data.keys().hasAll(['v', 'id', 'title', 'start', 'days', 'a', 'b', 'createdAt'])
+        && data.keys().hasOnly(['v', 'id', 'title', 'start', 'days', 'a', 'b', 'createdAt'])
+        && data.v == 1
+        && data.id is string
+        && data.id == planId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 40
+        && data.start is string
+        && data.start.size() == 10
+        && data.start.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.days is int
+        && data.days >= 1
+        && data.days <= 60
+        && data.a is int
+        && data.b is int
+        && data.a >= 0
+        && data.a < data.b
+        && data.b <= 24
+        && data.createdAt == request.time;
+    }
+
+    function isValidReply(data) {
+      return data.keys().hasAll(['name', 'mask', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'mask', 'updatedAt'])
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 16
+        && data.mask is string
+        && data.mask.size() >= 1
+        && data.mask.size() <= 240
+        && data.mask.matches('^[A-Za-z0-9_-]+$')
+        && data.updatedAt == request.time;
+    }
+
+    match /plans/{planId} {
+      allow get: if isValidPlanId(planId);
+      allow list: if false;
+      allow create: if isValidPlanId(planId) && isValidPlan(incoming(), planId);
+      allow update, delete: if false;
+
+      match /replies/{replyId} {
+        allow get: if isValidPlanId(planId) && isValidReplyId(replyId) && parentPlanExists(planId);
+        allow list: if isValidPlanId(planId)
+          && parentPlanExists(planId)
+          && request.query.limit != null
+          && request.query.limit <= 25;
+        allow create: if isValidPlanId(planId)
+          && isValidReplyId(replyId)
+          && isValidReply(incoming())
+          && parentPlanExists(planId)
+          && validMaskLengthForPlan(incoming().mask, planId);
+        allow update: if isValidPlanId(planId)
+          && isValidReplyId(replyId)
+          && isValidReply(incoming())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'mask', 'updatedAt'])
+          && incoming().name.lower() == existing().name.lower()
+          && parentPlanExists(planId)
+          && validMaskLengthForPlan(incoming().mask, planId);
+        allow delete: if false;
+      }
+    }
+  }
+}

@@ -25,14 +25,14 @@ type WireEvent = {
 
 export function generatePlanId(): string {
   const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-  const buf = new Uint8Array(6);
+  const buf = new Uint8Array(8);
   if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
     crypto.getRandomValues(buf);
   } else {
-    for (let i = 0; i < 6; i++) buf[i] = Math.floor(Math.random() * 256);
+    for (let i = 0; i < 8; i++) buf[i] = Math.floor(Math.random() * 256);
   }
   let id = '';
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 8; i++) {
     id += chars[buf[i] % chars.length];
   }
   return id;

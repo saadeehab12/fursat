@@ -2,11 +2,11 @@
 
 # Fursat · فرصت
 
-**Find the hour everyone is free — with zero backend.**
+**Find the hour everyone is free — with one live shared link.**
 
 *30 WhatsApp messages bachao. Ek link mein scene set karo.*
 
-[![Zero Backend](https://img.shields.io/badge/backend-zero%20(URL%20fragment)-B4411F?style=flat-square)](#how-it-works)
+[![Live Sync](https://img.shields.io/badge/sync-Firebase%20Firestore%20live-B4411F?style=flat-square)](#how-it-works)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-2A1D16?style=flat-square)](#run-locally)
 [![Vitest](https://img.shields.io/badge/tested%20with-Vitest-00A69C?style=flat-square)](#run-locally)
 [![Themes](https://img.shields.io/badge/themes-Chai%20%7C%20Truck%20Art-FFD23F?style=flat-square)](#themes)
@@ -21,27 +21,27 @@
 
 Every group chat has the exact same problem: *"Kab milna hai?"* — followed by 30 messages, 4 voice notes, and *"inshallah dekhte hain"*.
 
-**Fursat** (Urdu for *free time*) solves it in one forwarded link:
+**Fursat** (Urdu for *free time*) solves it in one shared link:
 
 1. **Create a plan** — pick a title, any number of days (1–60), and up to all 24 hours per day.
-2. **Share on WhatsApp** — send the generated link to your group chat.
-3. **Tap or drag to mark hours** — each friend opens the link, paints their free slots in 10 seconds, and taps Send.
-4. **Best shared window + ready-to-send message** — Fursat ranks the best overlapping windows and builds a WhatsApp reply with the updated link.
-5. **Forward & merge** — replies accumulate directly inside the `#` URL fragment, and concurrent replies can be combined via **Add a friend's reply**.
+2. **Share one link on WhatsApp** — send the short live link (`#/p/<planId>`) to your group chat.
+3. **Everyone marks hours on the same link** — each friend opens the original link, paints their free slots in 10 seconds, and taps Send.
+4. **Live results & ready-to-send message** — everyone with that same link sees every reply live, plus an overlap grid showing everyone's hours, the best shared window, celebratory confetti on 100% match, and a ready-to-send WhatsApp message.
+5. **Optional offline snapshots** — switch any plan to `#/s/` (binary) or `#/z/` (compressed) URL-fragment links whenever you want zero-server sharing.
 
 ```mermaid
 sequenceDiagram
     actor Organizer
-    participant App as Fursat (Browser Only)
+    participant App as Fursat (Web + Firestore)
     actor Friends as WhatsApp Group
 
     Organizer->>App: Create plan ("Quiz prep", Mon–Sat, 2–8 pm)
-    App-->>Organizer: Link with #/g/<payload>
-    Organizer->>Friends: Forward link on WhatsApp
-    Friends->>App: Open link, drag-paint free hours
-    Note over App: Packs slots into bitmask<br/>Re-encodes into #/g/<payload>
-    App-->>Friends: Ranked best window + prefilled WhatsApp message
-    Friends->>Organizer: Forward updated link (server never sees plan data)
+    App-->>Organizer: Live link #/p/<planId>
+    Organizer->>Friends: Share ONE link on WhatsApp
+    Friends->>App: Open original link, drag-paint free hours
+    Note over App: Saves reply to Firestore<br/>Broadcasts via onSnapshot to all viewers
+    App-->>Organizer: Live update on the same #/p/<planId> URL
+    App-->>Friends: Everyone's hours + 100% overlap match + WhatsApp message
 ```
 
 ---
@@ -49,16 +49,10 @@ sequenceDiagram
 ## How It Works
 
 <details>
-<summary><strong>1. Zero-Backend URL Codec & Bitmask Wire Format</strong> (click to expand)</summary>
+<summary><strong>1. Live Cloud Sync (#/p/) + Offline URL Codec (#/g/, #/s/, #/z/)</strong> (click to expand)</summary>
 
-All plan state travels inside the URL hash fragment (`https://<host>/#/g/<payload>`), which browsers **never send to HTTP servers**.
-
-- **Slot packing (`src/lib/slots.ts`)**: For `D` days and `H` hours/day, a person's availability is a `boolean[D * H]` array packed into `ceil(D * H / 8)` bytes (`byte i >> 3`, `bit i & 7`), then base64url-encoded.
-- **Compact JSON wire payload (`src/lib/codec.ts`)**:
-  ```json
-  {"v":1,"i":"k3x9ab","t":"Quiz prep","s":"2026-12-14","n":6,"a":14,"b":20,"p":[["Ali","AAAgBA",12345]]}
-  ```
-- **Untrusted input hardening**: `decodeEvent()` strictly validates version, ID format, control-character-free strings, real calendar dates, hour bounds, mask byte length, participant cap (`<= 20`), and URL size (`<= 2000` chars). Any tampered or truncated link renders the safe error recovery screen without crashing.
+- **Live Shared Plans (`src/lib/planSync.ts`)**: Plans are stored at `/plans/{planId}` and each participant's bitmask reply is stored at `/plans/{planId}/replies/{replyId}` with real-time `onSnapshot` listeners. Hardened `firestore.rules` enforce unenumerable plan IDs (`allow list: if false` on `/plans`), strict schema & mask-length validation against parent plan bounds, and bounded reply queries (`limit <= 25`).
+- **Offline Snapshot URLs (`src/lib/slots.ts`, `src/lib/codec.ts`, `src/lib/shortCodec.ts`)**: For `D` days and `H` hours/day, availability packs into `ceil(D * H / 8)` base64url bitmask bytes inside `#/g/` (JSON), `#/s/` (binary), or `#/z/` (`deflate-raw`) URL fragments with untrusted-input validation.
 
 </details>
 
@@ -118,13 +112,15 @@ npm run verify
 
 ```text
 src/
-  App.tsx                 # Hash router + website shell + theme provider
-  router.ts               # Parse and format #/, #/create, #/demo, #/g|s|z/<payload>
+  App.tsx                 # Hash router + live Firestore sync + website shell
+  firebase.ts             # Firebase app & Firestore SDK initialization
+  router.ts               # Parse and format #/, #/create, #/demo, #/p|g|s|z/<payload>
   themes.ts               # Chai & Truck Art configs, Desi taglines, font loader
   types.ts                # PlanEvent, Person, ThemeId
   lib/
-    dates.ts              # Local calendar dates, nextMonday, fmtRange
+    dates.ts              # Local calendar dates, nextMonday, fmtRange, fmtSlotSpan
     slots.ts              # Bitmask packing <-> base64url
+    planSync.ts           # Firestore real-time plan & reply sync + free-hours formatter
     codec.ts              # Standard JSON URL codec (#/g/) + untrusted validation
     shortCodec.ts         # Compact binary (#/s/) & deflate-raw (#/z/) short links
     windows.ts            # Maximal shared free-window ranking
@@ -136,6 +132,7 @@ src/
   components/
     Navbar.tsx  Footer.tsx  AvailabilityGrid.tsx  HeroWindow.tsx  ConfettiBurst.tsx
     OptionRow.tsx  MessageBubble.tsx  Button.tsx  Field.tsx  Avatar.tsx  Toast.tsx
+    ErrorBoundary.tsx
   screens/
     Landing.tsx  Create.tsx  Demo.tsx  Pick.tsx  Results.tsx  ErrorPanel.tsx
   styles/
@@ -149,16 +146,15 @@ src/
 ## Decisions & Limits
 
 - **Local wall-clock times**: All times are local; made for groups in one city (no timezone conversion).
-- **Bounds**: Up to 20 participants, 1–60 days, and up to full 24-hour daily allocation, bounded by a 2000-character URL ceiling.
-- **Privacy**: `<meta name="referrer" content="no-referrer">` prevents leaking `#` links via referrers. All user-entered strings are auto-escaped by React (no `dangerouslySetInnerHTML`).
-- **Offline-ready**: Static bundle; once loaded, everything works offline (only Google Fonts are fetched externally).
+- **Bounds**: Up to 20 participants, 1–60 days, and up to full 24-hour daily allocation.
+- **Privacy & Security**: No sign-up required; `<meta name="referrer" content="no-referrer">` prevents leaking `#` links via referrers, React auto-escapes all strings, and `firestore.rules` block plan enumeration while validating every bitmask write.
 
 <details>
 <summary><strong>Judge & Engineering FAQ</strong> (click to expand)</summary>
 
-- **Where is the data stored?** Nowhere on a server — all replies live in the URL `#` fragment, which browsers never transmit in HTTP requests.
-- **What if two people reply at the exact same time?** Paste one link into *Add a friend's reply* on Results, or let Fursat auto-merge with your locally saved copy.
-- **What happens if someone tampers with or truncates a link?** `decodeEvent` rejects malformed base64url, bad dates, wrong mask lengths, and control characters, showing the *This link looks broken* recovery screen.
+- **Does the original link update for everyone?** Yes — `#/p/<planId>` links stay identical for everyone and sync live via Firestore `onSnapshot` across browsers and devices.
+- **What if we want offline / zero-server links?** Switch any plan to an offline `#/s/` or `#/z/` snapshot anytime; concurrent replies can still be combined via *Add a friend's reply*.
+- **What happens if someone tampers with a link?** `decodeEvent` and `fetchPlanFromCloud` reject invalid IDs, bad dates, wrong mask lengths, and control characters, showing the *This link looks broken* recovery screen.
 
 </details>
 
@@ -166,12 +162,12 @@ src/
 
 ## Deploy
 
-Fursat is a static Vite SPA with hash-based routing (`#/`), so it deploys directly on **Vercel's Hobby (free) tier** with zero servers, rewrites, or environment variables:
+Fursat is a static Vite SPA backed by Firebase Firestore, so it deploys for free on **Vercel Hobby** + **Firebase Spark (free) tier**:
 
 1. Run `npm run verify` locally (runs `tsc --noEmit`, `vitest run`, and `vite build`).
-2. Quick multi-person check: create a plan, mark hours, click **Copy link only**, open it in a fresh **Incognito/Private** window as Friend 2, mark overlapping hours, and confirm everyone's free times + celebratory confetti trigger on Results.
-3. Push this repository to GitHub (`main` branch).
-4. Import the repository on [Vercel](https://vercel.com/new) (Framework Preset: **Vite**, Build Command: `npm run build`, Output Directory: `dist`).
+2. Multi-browser live check: create a plan (`#/p/...`), mark hours, copy link, open that exact same URL in an **Incognito/Private** window as Friend 2, submit overlapping hours, and confirm BOTH browsers update live with everyone's hours and confetti on 100% match.
+3. Review `firestore.rules` before broad public launch (`npx eslint firestore.rules` validates security rules cleanly).
+4. Push this repository to GitHub (`main` branch) and import it on [Vercel](https://vercel.com/new) (Framework Preset: **Vite**, Build Command: `npm run build`, Output Directory: `dist`).
 5. Deploy — every push to `main` builds and deploys automatically.
 
 ---
