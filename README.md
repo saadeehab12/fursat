@@ -120,14 +120,15 @@ npm run build
 
 ```text
 src/
-  App.tsx                 # Hash router + theme provider + screen controller
-  router.ts               # Parse and format #/, #/demo, #/g/<payload>
+  App.tsx                 # Hash router + website shell + theme provider
+  router.ts               # Parse and format #/, #/create, #/demo, #/g|s|z/<payload>
   themes.ts               # Chai & Truck Art configs, Desi taglines, font loader
   types.ts                # PlanEvent, Person, ThemeId
   lib/
     dates.ts              # Local calendar dates, nextMonday, fmtRange
     slots.ts              # Bitmask packing <-> base64url
-    codec.ts              # Wire JSON codec + strict untrusted validation
+    codec.ts              # Standard JSON URL codec (#/g/) + untrusted validation
+    shortCodec.ts         # Compact binary (#/s/) & deflate-raw (#/z/) short links
     windows.ts            # Maximal shared free-window ranking
     merge.ts              # Case-insensitive union merge + reply counter
     message.ts            # WhatsApp invite & result message builders
@@ -135,13 +136,10 @@ src/
     demo.ts               # 5-person "Quiz prep" fixture (#/demo)
     *.test.ts             # Unit + end-to-end flow tests
   components/
-    AvailabilityGrid.tsx  # Drag-to-paint, day toggle, keyboard arrow navigation
-    HeroWindow.tsx        # Chai (dark) & Truck Art (pop) winner cards
-    OptionRow.tsx         # Interactive backup window rows
-    MessageBubble.tsx     # Ready-to-copy WhatsApp preview
-    Header.tsx  Panel.tsx  Button.tsx  Field.tsx  Avatar.tsx  Toast.tsx
+    Navbar.tsx  Footer.tsx  AvailabilityGrid.tsx  HeroWindow.tsx
+    OptionRow.tsx  MessageBubble.tsx  Button.tsx  Field.tsx  Avatar.tsx  Toast.tsx
   screens/
-    Create.tsx  Pick.tsx  Results.tsx  ErrorPanel.tsx
+    Landing.tsx  Create.tsx  Demo.tsx  Pick.tsx  Results.tsx  ErrorPanel.tsx
   styles/
     tokens.css  base.css  components.css
 ```

@@ -1,22 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import {
-  decodeEvent,
-  encodeEvent,
-  extractPayloadFromInput,
-  generatePlanId,
-} from './codec';
+import { formatPlanHash, parseHash } from '../router';
+import type { PlanEvent } from '../types';
+import { decodeEvent, encodeEvent, generatePlanId } from './codec';
 import { nextMonday } from './dates';
 import { demoEvent } from './demo';
 import { countNewReplies, mergeEvents } from './merge';
 import { buildWhatsAppMessage } from './message';
+import {
+  decodeCompressedEvent,
+  decodeShortEvent,
+  encodeShortEvent,
+  encodeShortestLink,
+  extractLinkFromInput,
+} from './shortCodec';
 import { slotsToMask } from './slots';
 import { DEFAULT_THEME, isValidTheme } from './storage';
 import { bestWindows } from './windows';
-import { formatPlanHash, parseHash } from '../router';
-import type { PlanEvent } from '../types';
 
 describe('end-to-end user flows', () => {
-  it('Flow 1 & 2: Create -> Organizer Pick -> Invite -> Friend Pick -> Best Window', () => {
+  it('Flow 1 & 2: Create -> Short Link -> Organizer Pick -> Friend Pick -> Best Window', () => {
     // 1. Create plan
     const created: PlanEvent = {
       v: 1,
@@ -28,15 +30,20 @@ describe('end-to-end user flows', () => {
       b: 20,
       people: [],
     };
-    const encoded0 = encodeEvent(created);
-    expect(encoded0.ok).toBe(true);
-    if (!encoded0.ok) return;
 
-    const hash0 = formatPlanHash(encoded0.payload);
-    expect(parseHash(hash0)).toEqual({ screen: 'plan', payload: encoded0.payload });
+    const encodedShort0 = encodeShortEvent(created);
+    expect(encodedShort0.ok).toBe(true);
+    if (!encodedShort0.ok) return;
 
-    // 2. Organizer opens link and marks Thu 17-19 (day 3, hours 17 & 18)
-    const decoded0 = decodeEvent(encoded0.payload);
+    const hash0 = formatPlanHash(encodedShort0.payload, 's');
+    expect(parseHash(hash0)).toEqual({
+      screen: 'plan',
+      kind: 's',
+      payload: encodedShort0.payload,
+    });
+
+    // 2. Organizer opens short link and marks Thu 17-19
+    const decoded0 = decodeShortEvent(encodedShort0.payload);
     expect(decoded0).toEqual(created);
     if (!decoded0) return;
 
@@ -49,19 +56,18 @@ describe('end-to-end user flows', () => {
       ...decoded0,
       people: [{ name: 'Saad', mask: slotsToMask(orgSlots), u: 1000 }],
     };
-    const encoded1 = encodeEvent(afterOrg);
+    const encoded1 = encodeShortEvent(afterOrg);
     expect(encoded1.ok).toBe(true);
     if (!encoded1.ok) return;
 
-    // With 1 person, WhatsApp message is the invite template
-    const url1 = `https://fursat.vercel.app/${formatPlanHash(encoded1.payload)}`;
+    const url1 = `https://fursat.vercel.app/${formatPlanHash(encoded1.payload, 's')}`;
     const wins1 = bestWindows(afterOrg);
     expect(buildWhatsAppMessage(afterOrg, wins1, url1)).toBe(
       `Fursat: Chai & Samosas. Tap the hours you are free, it takes 20 seconds: ${url1}`,
     );
 
-    // 3. Friend opens updated link and marks Thu 17-20
-    const decoded1 = decodeEvent(encoded1.payload);
+    // 3. Friend opens updated short link and marks Thu 17-20
+    const decoded1 = decodeShortEvent(encoded1.payload);
     expect(decoded1).toEqual(afterOrg);
     if (!decoded1) return;
 
@@ -77,7 +83,7 @@ describe('end-to-end user flows', () => {
         { name: 'Maryam', mask: slotsToMask(friendSlots), u: 1005 },
       ],
     };
-    const encoded2 = encodeEvent(afterFriend);
+    const encoded2 = encodeShortEvent(afterFriend);
     expect(encoded2.ok).toBe(true);
     if (!encoded2.ok) return;
 
@@ -85,13 +91,13 @@ describe('end-to-end user flows', () => {
     expect(wins2).toHaveLength(1);
     expect(wins2[0]).toMatchObject({ day: 3, start: 17, end: 19, free: [0, 1], busy: [] });
 
-    const url2 = `https://fursat.vercel.app/${formatPlanHash(encoded2.payload)}`;
+    const url2 = `https://fursat.vercel.app/${formatPlanHash(encoded2.payload, 's')}`;
     expect(buildWhatsAppMessage(afterFriend, wins2, url2)).toBe(
       `Fursat: Thursday 5-7 pm works for all 2 of us. Confirm? ${url2}`,
     );
   });
 
-  it('Flow 3: Concurrent replies from same base link merge cleanly', () => {
+  it('Flow 3: Cross-format merge between standard (#/g/), binary (#/s/), and compressed (#/z/) links', async () => {
     const base: PlanEvent = {
       v: 1,
       id: 'sync01',
@@ -119,16 +125,19 @@ describe('end-to-end user flows', () => {
       people: [...base.people, { name: 'Zain', mask: slotsToMask(maskC), u: 25 }],
     };
 
-    const encC = encodeEvent(linkFromC);
+    const encC = await encodeShortestLink(linkFromC);
     expect(encC.ok).toBe(true);
     if (!encC.ok) return;
 
-    const pastedUrl = `https://fursat.vercel.app/#/g/${encC.payload}`;
-    const extracted = extractPayloadFromInput(pastedUrl);
-    expect(extracted).toBe(encC.payload);
+    const pastedUrl = `https://fursat.vercel.app/${formatPlanHash(encC.payload, encC.kind)}`;
+    const extracted = extractLinkFromInput(pastedUrl);
+    expect(extracted).toEqual({ kind: encC.kind, payload: encC.payload });
 
-    const decodedC = decodeEvent(extracted!);
-    expect(decodedC).not.toBeNull();
+    const decodedC =
+      extracted!.kind === 'z'
+        ? await decodeCompressedEvent(extracted!.payload)
+        : decodeShortEvent(extracted!.payload);
+    expect(decodedC).toEqual(linkFromC);
 
     const merged = mergeEvents(linkFromB, decodedC!);
     expect('error' in merged).toBe(false);
@@ -141,11 +150,14 @@ describe('end-to-end user flows', () => {
     expect(wins[0]).toMatchObject({ day: 0, start: 17, end: 18, free: [0, 1, 2] });
   });
 
-  it('Flow 4 & 5: Demo route, broken routes, and theme guards', () => {
-    expect(parseHash('')).toEqual({ screen: 'create' });
-    expect(parseHash('#/')).toEqual({ screen: 'create' });
+  it('Flow 4 & 5: Multi-screen website routes, demo everyone-free calculation, and theme guards', () => {
+    expect(parseHash('')).toEqual({ screen: 'landing' });
+    expect(parseHash('#/')).toEqual({ screen: 'landing' });
+    expect(parseHash('#/create')).toEqual({ screen: 'create' });
     expect(parseHash('#/demo')).toEqual({ screen: 'demo' });
     expect(parseHash('#/g/')).toEqual({ screen: 'not_found' });
+    expect(parseHash('#/s/')).toEqual({ screen: 'not_found' });
+    expect(parseHash('#/z/')).toEqual({ screen: 'not_found' });
     expect(parseHash('#/unknown')).toEqual({ screen: 'not_found' });
 
     const encDemo = encodeEvent(demoEvent);
@@ -153,11 +165,12 @@ describe('end-to-end user flows', () => {
     if (encDemo.ok) {
       const decDemo = decodeEvent(encDemo.payload);
       expect(decDemo).toEqual(demoEvent);
-      // Truncated payload returns null safely
       expect(decodeEvent(encDemo.payload.slice(0, -12))).toBeNull();
     }
 
-    // Only Chai ('a') and Truck Art ('b') are enabled
+    const demoWins = bestWindows(demoEvent);
+    expect(demoWins[0].free).toHaveLength(5);
+
     expect(DEFAULT_THEME).toBe('a');
     expect(isValidTheme('a')).toBe(true);
     expect(isValidTheme('b')).toBe(true);
@@ -217,10 +230,10 @@ describe('end-to-end user flows', () => {
         },
       ],
     };
-    const enc14 = encodeEvent(fourteenDays);
+    const enc14 = encodeShortEvent(fourteenDays);
     expect(enc14.ok).toBe(true);
     if (enc14.ok) {
-      expect(decodeEvent(enc14.payload)).toEqual(fourteenDays);
+      expect(decodeShortEvent(enc14.payload)).toEqual(fourteenDays);
     }
   });
 });
