@@ -1,0 +1,17 @@
+{
+  "name": "Fursat",
+  "short_name": "Fursat",
+  "description": "Find the hour when everyone in a group is free, with zero backend.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#E9DEC9",
+  "theme_color": "#B4411F",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

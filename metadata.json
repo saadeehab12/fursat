@@ -1,0 +1,6 @@
+{
+  "name": "Fursat",
+  "description": "Find the hour when everyone in a group is free, with zero backend—all replies travel inside the link.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
