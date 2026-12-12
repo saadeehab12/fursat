@@ -71,6 +71,13 @@ export function Pick({
 
   const rangeText = `${days[0]?.short ?? ''} ${days[0]?.monthShort ?? ''} ${days[0]?.dateNum ?? ''}, ${fmtRange(event.a, event.b, 'to')}`;
 
+  const alreadyInSummary = useMemo(() => {
+    if (event.people.length === 0) return '';
+    const shown = event.people.slice(0, 4).map((p) => p.name);
+    const extra = event.people.length - shown.length;
+    return extra > 0 ? `${shown.join(', ')} +${extra}` : shown.join(', ');
+  }, [event.people]);
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
@@ -116,13 +123,16 @@ export function Pick({
       <Header step={1} planTitle={event.title} onHome={onHome} />
 
       <section>
-        <p className={config.id === 'd' ? 'kicker kicker-chip' : 'kicker'}>
-          {config.pickKicker(event.title, event.people.length)}
-        </p>
+        <p className="kicker">{config.pickKicker(event.title)}</p>
         <h1 className="display-h1" style={{ marginTop: 6 }}>
           {config.pickH1}
         </h1>
         <p className="subtitle">{config.pickSubtitle(rangeText)}</p>
+        {alreadyInSummary ? (
+          <p className="already-in" style={{ marginTop: 6 }}>
+            Already in: <strong>{alreadyInSummary}</strong>
+          </p>
+        ) : null}
       </section>
 
       <form

@@ -15,4 +15,4 @@ export type PlanEvent = {
   people: Person[]; // max 20
 };
 
-export type ThemeId = 'a' | 'b' | 'c' | 'd';
+export type ThemeId = 'a' | 'b';

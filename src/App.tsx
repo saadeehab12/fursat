@@ -13,7 +13,7 @@ import { Results } from './screens/Results';
 import { applyThemeToDocument, THEME_CONFIGS, ThemeContext } from './themes';
 import type { PlanEvent, ThemeId } from './types';
 
-const THEME_IDS: ThemeId[] = ['a', 'b', 'c', 'd'];
+const THEME_IDS: ThemeId[] = ['a', 'b'];
 
 export default function App() {
   const [theme, setThemeState] = useState<ThemeId>(() => getInitialTheme());
@@ -128,7 +128,7 @@ export default function App() {
           ? `${window.location.origin}${window.location.pathname}${activeHash}`
           : activeHash;
 
-      if (planView === 'results') {
+      if (planView === 'results' && activeEvent.people.length > 0) {
         return (
           <Results
             event={activeEvent}

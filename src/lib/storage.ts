@@ -37,7 +37,7 @@ export function setSavedName(name: string): void {
 }
 
 export function isValidTheme(v: string | null): v is ThemeId {
-  return v === 'a' || v === 'b' || v === 'c' || v === 'd';
+  return v === 'a' || v === 'b';
 }
 
 export function getInitialTheme(): ThemeId {

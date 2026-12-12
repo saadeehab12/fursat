@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest';
+import {
+  decodeEvent,
+  encodeEvent,
+  extractPayloadFromInput,
+  generatePlanId,
+} from './codec';
+import { nextMonday } from './dates';
+import { demoEvent } from './demo';
+import { countNewReplies, mergeEvents } from './merge';
+import { buildWhatsAppMessage } from './message';
+import { slotsToMask } from './slots';
+import { DEFAULT_THEME, isValidTheme } from './storage';
+import { bestWindows } from './windows';
+import { formatPlanHash, parseHash } from '../router';
+import type { PlanEvent } from '../types';
+
+describe('end-to-end user flows', () => {
+  it('Flow 1 & 2: Create -> Organizer Pick -> Invite -> Friend Pick -> Best Window', () => {
+    // 1. Create plan
+    const created: PlanEvent = {
+      v: 1,
+      id: generatePlanId(),
+      title: 'Chai & Samosas',
+      start: nextMonday(new Date(2026, 11, 12)),
+      days: 6,
+      a: 14,
+      b: 20,
+      people: [],
+    };
+    const encoded0 = encodeEvent(created);
+    expect(encoded0.ok).toBe(true);
+    if (!encoded0.ok) return;
+
+    const hash0 = formatPlanHash(encoded0.payload);
+    expect(parseHash(hash0)).toEqual({ screen: 'plan', payload: encoded0.payload });
+
+    // 2. Organizer opens link and marks Thu 17-19 (day 3, hours 17 & 18)
+    const decoded0 = decodeEvent(encoded0.payload);
+    expect(decoded0).toEqual(created);
+    if (!decoded0) return;
+
+    const H = decoded0.b - decoded0.a;
+    const orgSlots = new Array<boolean>(decoded0.days * H).fill(false);
+    orgSlots[3 * H + (17 - 14)] = true;
+    orgSlots[3 * H + (18 - 14)] = true;
+
+    const afterOrg: PlanEvent = {
+      ...decoded0,
+      people: [{ name: 'Saad', mask: slotsToMask(orgSlots), u: 1000 }],
+    };
+    const encoded1 = encodeEvent(afterOrg);
+    expect(encoded1.ok).toBe(true);
+    if (!encoded1.ok) return;
+
+    // With 1 person, WhatsApp message is the invite template
+    const url1 = `https://fursat.vercel.app/${formatPlanHash(encoded1.payload)}`;
+    const wins1 = bestWindows(afterOrg);
+    expect(buildWhatsAppMessage(afterOrg, wins1, url1)).toBe(
+      `Fursat: Chai & Samosas. Tap the hours you are free, it takes 20 seconds: ${url1}`,
+    );
+
+    // 3. Friend opens updated link and marks Thu 17-20
+    const decoded1 = decodeEvent(encoded1.payload);
+    expect(decoded1).toEqual(afterOrg);
+    if (!decoded1) return;
+
+    const friendSlots = new Array<boolean>(decoded1.days * H).fill(false);
+    friendSlots[3 * H + (17 - 14)] = true;
+    friendSlots[3 * H + (18 - 14)] = true;
+    friendSlots[3 * H + (19 - 14)] = true;
+
+    const afterFriend: PlanEvent = {
+      ...decoded1,
+      people: [
+        ...decoded1.people,
+        { name: 'Maryam', mask: slotsToMask(friendSlots), u: 1005 },
+      ],
+    };
+    const encoded2 = encodeEvent(afterFriend);
+    expect(encoded2.ok).toBe(true);
+    if (!encoded2.ok) return;
+
+    const wins2 = bestWindows(afterFriend);
+    expect(wins2).toHaveLength(1);
+    expect(wins2[0]).toMatchObject({ day: 3, start: 17, end: 19, free: [0, 1], busy: [] });
+
+    const url2 = `https://fursat.vercel.app/${formatPlanHash(encoded2.payload)}`;
+    expect(buildWhatsAppMessage(afterFriend, wins2, url2)).toBe(
+      `Fursat: Thursday 5-7 pm works for all 2 of us. Confirm? ${url2}`,
+    );
+  });
+
+  it('Flow 3: Concurrent replies from same base link merge cleanly', () => {
+    const base: PlanEvent = {
+      v: 1,
+      id: 'sync01',
+      title: 'Cricket',
+      start: '2026-12-14',
+      days: 4,
+      a: 16,
+      b: 20,
+      people: [{ name: 'Ali', mask: slotsToMask(new Array(16).fill(true)), u: 10 }],
+    };
+
+    const maskB = new Array<boolean>(16).fill(false);
+    maskB[0] = true; // Mon 16
+    maskB[1] = true; // Mon 17
+
+    const linkFromB: PlanEvent = {
+      ...base,
+      people: [...base.people, { name: 'Hira', mask: slotsToMask(maskB), u: 20 }],
+    };
+
+    const maskC = new Array<boolean>(16).fill(false);
+    maskC[1] = true; // Mon 17
+    const linkFromC: PlanEvent = {
+      ...base,
+      people: [...base.people, { name: 'Zain', mask: slotsToMask(maskC), u: 25 }],
+    };
+
+    const encC = encodeEvent(linkFromC);
+    expect(encC.ok).toBe(true);
+    if (!encC.ok) return;
+
+    const pastedUrl = `https://fursat.vercel.app/#/g/${encC.payload}`;
+    const extracted = extractPayloadFromInput(pastedUrl);
+    expect(extracted).toBe(encC.payload);
+
+    const decodedC = decodeEvent(extracted!);
+    expect(decodedC).not.toBeNull();
+
+    const merged = mergeEvents(linkFromB, decodedC!);
+    expect('error' in merged).toBe(false);
+    if ('error' in merged) return;
+
+    expect(merged.people.map((p) => p.name)).toEqual(['Ali', 'Hira', 'Zain']);
+    expect(countNewReplies(linkFromB, merged)).toBe(1);
+
+    const wins = bestWindows(merged);
+    expect(wins[0]).toMatchObject({ day: 0, start: 17, end: 18, free: [0, 1, 2] });
+  });
+
+  it('Flow 4 & 5: Demo route, broken routes, and theme guards', () => {
+    expect(parseHash('')).toEqual({ screen: 'create' });
+    expect(parseHash('#/')).toEqual({ screen: 'create' });
+    expect(parseHash('#/demo')).toEqual({ screen: 'demo' });
+    expect(parseHash('#/g/')).toEqual({ screen: 'not_found' });
+    expect(parseHash('#/unknown')).toEqual({ screen: 'not_found' });
+
+    const encDemo = encodeEvent(demoEvent);
+    expect(encDemo.ok).toBe(true);
+    if (encDemo.ok) {
+      const decDemo = decodeEvent(encDemo.payload);
+      expect(decDemo).toEqual(demoEvent);
+      // Truncated payload returns null safely
+      expect(decodeEvent(encDemo.payload.slice(0, -12))).toBeNull();
+    }
+
+    // Only Chai ('a') and Truck Art ('b') are enabled
+    expect(DEFAULT_THEME).toBe('a');
+    expect(isValidTheme('a')).toBe(true);
+    expect(isValidTheme('b')).toBe(true);
+    expect(isValidTheme('c')).toBe(false);
+    expect(isValidTheme('d')).toBe(false);
+    expect(isValidTheme(null)).toBe(false);
+  });
+});

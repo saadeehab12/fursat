@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Button } from '../components/Button';
 import { Header } from '../components/Header';
 import { CopyIcon, ShareIcon } from '../components/Icons';
@@ -8,7 +8,7 @@ import { OptionRow } from '../components/OptionRow';
 import { decodeEvent, encodeEvent, extractPayloadFromInput } from '../lib/codec';
 import { dayLabel, fmtRange } from '../lib/dates';
 import { countNewReplies, mergeEvents } from '../lib/merge';
-import { buildInviteMessage, buildWhatsAppMessage } from '../lib/message';
+import { buildInviteMessage, buildResultMessage } from '../lib/message';
 import { savePlan } from '../lib/storage';
 import { bestWindows } from '../lib/windows';
 import { useTheme } from '../themes';
@@ -58,18 +58,28 @@ export function Results({
 }: ResultsProps) {
   const { config } = useTheme();
   const [pasteInput, setPasteInput] = useState('');
+  const [selectedWinIdx, setSelectedWinIdx] = useState(0);
 
   const wins = useMemo(() => bestWindows(event, 3, 1), [event]);
   const isInviteOnly = event.people.length === 1;
   const hasNoOverlap = event.people.length !== 1 && wins.length === 0;
 
+  useEffect(() => {
+    setSelectedWinIdx(0);
+  }, [event]);
+
+  const activeWin = wins[selectedWinIdx] ?? wins[0];
+
   const messageText = useMemo(() => {
-    if (isInviteOnly) return buildInviteMessage(event, currentUrl);
-    return buildWhatsAppMessage(event, wins, currentUrl);
-  }, [event, wins, currentUrl, isInviteOnly]);
+    if (isInviteOnly || !activeWin) {
+      return buildInviteMessage(event, currentUrl);
+    }
+    return buildResultMessage(event, activeWin, currentUrl);
+  }, [event, activeWin, currentUrl, isInviteOnly]);
 
   const waUrl = `https://wa.me/?text=${encodeURIComponent(messageText)}`;
-  const canWebShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const canWebShare =
+    typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   async function handleCopy() {
     const ok = await copyText(messageText);
@@ -136,10 +146,7 @@ export function Results({
           <h1 className="display-h2" style={{ marginTop: 4 }}>
             Invite your group
           </h1>
-          <p className="subtitle">
-            {onlyPerson.name} marked slots. Send this link to your WhatsApp
-            chat so friends can tap theirs.
-          </p>
+          <p className="subtitle">{config.inviteSubtitle(onlyPerson.name)}</p>
         </section>
 
         <MessageBubble text={messageText} />
@@ -208,7 +215,7 @@ export function Results({
           <h1 className="display-h2" style={{ marginTop: 4 }}>
             No shared hour yet
           </h1>
-          <p className="subtitle">Try widening the hours or days.</p>
+          <p className="subtitle">{config.noOverlapSubtitle}</p>
         </section>
 
         <div className="actions-stack">
@@ -235,7 +242,7 @@ export function Results({
       <Header step={2} planTitle={event.title} onHome={onHome} />
 
       <section>
-        <p className="kicker">Best time for everyone</p>
+        <p className="kicker">{config.resultsKicker}</p>
         <h1 className="display-h2" style={{ marginTop: 4 }}>
           {topTimeText}
         </h1>
@@ -250,16 +257,24 @@ export function Results({
 
       {otherWins.length > 0 ? (
         <section className="options-section" aria-label="Other options">
-          <p className="kicker">Other options</p>
-          {otherWins.map((w) => (
-            <OptionRow
-              key={`${w.day}-${w.start}-${w.end}`}
-              win={w}
-              people={event.people}
-              start={event.start}
-              variant={config.heroVariant}
-            />
-          ))}
+          <p className="kicker">Other options (tap to preview message)</p>
+          {otherWins.map((w, i) => {
+            const optionIdx = i + 1;
+            const isSelected = selectedWinIdx === optionIdx;
+            return (
+              <OptionRow
+                key={`${w.day}-${w.start}-${w.end}`}
+                win={w}
+                people={event.people}
+                start={event.start}
+                variant={config.heroVariant}
+                selected={isSelected}
+                onSelect={() =>
+                  setSelectedWinIdx(isSelected ? 0 : optionIdx)
+                }
+              />
+            );
+          })}
         </section>
       ) : null}
 

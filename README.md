@@ -1,62 +1,183 @@
-# Fursat (فرصت)
+<div align="center">
 
-**Fursat** finds the hour when everyone in a group is free—with **zero backend**.
+# Fursat · فرصت
 
-1. Create a plan (title, days, hours) and get a link.
-2. Send the link to your WhatsApp group.
-3. Each friend opens it, taps or drags the hours they are free, and taps Send.
-4. Fursat finds the best shared window and builds a ready-to-send WhatsApp message with an updated link.
-5. Friends forward the updated link, so everyone's answers accumulate inside the link itself.
+**Find the hour everyone is free — with zero backend.**
 
-All plan state lives inside the URL fragment (`#/g/<payload>`), which browsers never send to a server. No database, no accounts, no API keys, and private by design.
+*30 WhatsApp messages bachao. Ek link mein scene set karo.*
 
----
+[![Zero Backend](https://img.shields.io/badge/backend-zero%20(URL%20fragment)-B4411F?style=flat-square)](#how-it-works)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-2A1D16?style=flat-square)](#run-locally)
+[![Vitest](https://img.shields.io/badge/tested%20with-Vitest-00A69C?style=flat-square)](#run-locally)
+[![Themes](https://img.shields.io/badge/themes-Chai%20%7C%20Truck%20Art-FFD23F?style=flat-square)](#themes)
 
-## How it works
+[How It Works](#how-it-works) · [Themes](#themes) · [Run Locally](#run-locally) · [Deploy to Vercel](#deploy)
 
-### Link format
-- Each person's availability (`days * hours` boolean slots) is packed into a compact bitmask (`byte i >> 3`, `bit i & 7`) and base64url-encoded.
-- The plan metadata (`v`, `id`, `title`, `start`, `days`, `a`, `b`) and participants (`[name, mask, u]`) are serialized as compact JSON, UTF-8 encoded, and base64url-encoded into `#/g/<payload>`.
-- All decoded links are treated as untrusted input and strictly validated (`validateEvent`) before rendering.
-
-### Best shared windows (`bestWindows`)
-- Computes **maximal continuous windows** per day where the largest subset of participants are free across every hour of the window (cannot be extended left or right without someone in that subset becoming busy).
-- Ranks windows by: most people free, longest duration, earliest day, then earliest hour, returning up to 3 non-overlapping options.
+</div>
 
 ---
 
-## Run locally
+## Why Fursat?
+
+Every group chat has the exact same problem: *"Kab milna hai?"* — followed by 30 messages, 4 voice notes, and *"inshallah dekhte hain"*.
+
+**Fursat** (Urdu for *free time*) solves it in one forwarded link:
+
+1. **Create a plan** — pick a title, days (up to 7), and hour window (up to 14h/day).
+2. **Share on WhatsApp** — send the generated link to your group chat.
+3. **Tap or drag to mark hours** — each friend opens the link, paints their free slots in 10 seconds, and taps Send.
+4. **Best shared window + ready-to-send message** — Fursat ranks the best overlapping windows and builds a WhatsApp reply with the updated link.
+5. **Forward & merge** — replies accumulate directly inside the `#` URL fragment, and concurrent replies can be combined via **Add a friend's reply**.
+
+```mermaid
+sequenceDiagram
+    actor Organizer
+    participant App as Fursat (Browser Only)
+    actor Friends as WhatsApp Group
+
+    Organizer->>App: Create plan ("Quiz prep", Mon–Sat, 2–8 pm)
+    App-->>Organizer: Link with #/g/<payload>
+    Organizer->>Friends: Forward link on WhatsApp
+    Friends->>App: Open link, drag-paint free hours
+    Note over App: Packs slots into bitmask<br/>Re-encodes into #/g/<payload>
+    App-->>Friends: Ranked best window + prefilled WhatsApp message
+    Friends->>Organizer: Forward updated link (server never sees plan data)
+```
+
+---
+
+## How It Works
+
+<details>
+<summary><strong>1. Zero-Backend URL Codec & Bitmask Wire Format</strong> (click to expand)</summary>
+
+All plan state travels inside the URL hash fragment (`https://<host>/#/g/<payload>`), which browsers **never send to HTTP servers**.
+
+- **Slot packing (`src/lib/slots.ts`)**: For `D` days and `H` hours/day, a person's availability is a `boolean[D * H]` array packed into `ceil(D * H / 8)` bytes (`byte i >> 3`, `bit i & 7`), then base64url-encoded.
+- **Compact JSON wire payload (`src/lib/codec.ts`)**:
+  ```json
+  {"v":1,"i":"k3x9ab","t":"Quiz prep","s":"2026-12-14","n":6,"a":14,"b":20,"p":[["Ali","AAAgBA",12345]]}
+  ```
+- **Untrusted input hardening**: `decodeEvent()` strictly validates version, ID format, control-character-free strings, real calendar dates, hour bounds, mask byte length, participant cap (`<= 20`), and URL size (`<= 2000` chars). Any tampered or truncated link renders the safe error recovery screen without crashing.
+
+</details>
+
+<details>
+<summary><strong>2. Maximal Shared-Window Algorithm</strong> (click to expand)</summary>
+
+`bestWindows()` in `src/lib/windows.ts` scans every day for **maximal continuous intervals**:
+
+- A window `(day, start..end)` for a free set `S` is maximal if it cannot be extended 1 hour earlier or 1 hour later without someone in `S` becoming busy.
+- Ranks candidates by:
+  1. Most people free (`free.length` descending)
+  2. Longest continuous duration (`end - start` descending)
+  3. Earliest day (`day` ascending)
+  4. Earliest hour (`start` ascending)
+- Returns up to 3 non-overlapping windows (plus lets you tap any backup option on Results to preview its WhatsApp message).
+
+</details>
+
+<details>
+<summary><strong>3. Concurrent Reply Merging</strong> (click to expand)</summary>
+
+Because there is no central database, two friends replying from the same original link create two different updated links.
+
+- **Manual merge**: Paste a friend's link into **Add a friend's reply** on the Results screen to combine both links (`mergeEvents` deduplicates by lowercase name, keeps the newer timestamp `u`, and caps at 20 participants).
+- **Auto-merge**: Fursat caches plans locally in `localStorage` and automatically merges newer saved replies when reopening a plan link on the same device.
+
+</details>
+
+---
+
+## Themes
+
+Switch live with `?theme=a` or `?theme=b`, or via the subtle theme switcher below the panel. Change the default in `src/lib/storage.ts` (`DEFAULT_THEME`).
+
+| Theme | ID | Aesthetic | Copy Tone |
+| :--- | :--- | :--- | :--- |
+| **Chai** *(default)* | `a` | Warm cream card, espresso hero, terracotta accents, Fraunces + Noto Nastaliq Urdu (`فرصت`) | *"30 WhatsApp messages bachao."* |
+| **Truck Art** | `b` | Sunburst yellow canvas, bold black borders, offset shadows, magenta + teal stripes, Bricolage Grotesque | *"Horn OK please! Bahana nahi chalega."* |
+
+---
+
+## Run Locally
 
 ```bash
 npm install
 npm run dev
 ```
 
-Run tests and typecheck:
+Run typechecking, tests, and production build:
 
 ```bash
-npm test
 npm run typecheck
+npm test
 npm run build
 ```
 
+<details>
+<summary><strong>Project Layout</strong> (click to expand)</summary>
+
+```text
+src/
+  App.tsx                 # Hash router + theme provider + screen controller
+  router.ts               # Parse and format #/, #/demo, #/g/<payload>
+  themes.ts               # Chai & Truck Art configs, Desi taglines, font loader
+  types.ts                # PlanEvent, Person, ThemeId
+  lib/
+    dates.ts              # Local calendar dates, nextMonday, fmtRange
+    slots.ts              # Bitmask packing <-> base64url
+    codec.ts              # Wire JSON codec + strict untrusted validation
+    windows.ts            # Maximal shared free-window ranking
+    merge.ts              # Case-insensitive union merge + reply counter
+    message.ts            # WhatsApp invite & result message builders
+    storage.ts            # localStorage helpers (name, recent plans, theme)
+    demo.ts               # 5-person "Quiz prep" fixture (#/demo)
+    *.test.ts             # Unit + end-to-end flow tests
+  components/
+    AvailabilityGrid.tsx  # Drag-to-paint, day toggle, keyboard arrow navigation
+    HeroWindow.tsx        # Chai (dark) & Truck Art (pop) winner cards
+    OptionRow.tsx         # Interactive backup window rows
+    MessageBubble.tsx     # Ready-to-copy WhatsApp preview
+    Header.tsx  Panel.tsx  Button.tsx  Field.tsx  Avatar.tsx  Toast.tsx
+  screens/
+    Create.tsx  Pick.tsx  Results.tsx  ErrorPanel.tsx
+  styles/
+    tokens.css  base.css  components.css
+```
+
+</details>
+
 ---
 
-## Decisions and limits
+## Decisions & Limits
 
-- **Local wall-clock times**: All times are local; made for groups in one city (no timezone conversions).
-- **Group size**: Up to 20 participants, up to 7 days, and up to 14 hours per day, bounded by a 2000-character URL length limit.
-- **No server**: Concurrent replies from an older link can be combined using the **Add a friend's reply** merge box on Results, and Fursat auto-merges with any locally saved copy of the same plan ID.
-- **PWA / Offline**: Works offline once loaded; only Google Fonts are fetched externally.
+- **Local wall-clock times**: All times are local; made for groups in one city (no timezone conversion).
+- **Bounds**: Max 20 participants, max 7 days, max 14 hours per day, 2000-character URL ceiling.
+- **Privacy**: `<meta name="referrer" content="no-referrer">` prevents leaking `#` links via referrers. All user-entered strings are auto-escaped by React (no `dangerouslySetInnerHTML`).
+- **Offline-ready**: Static bundle; once loaded, everything works offline (only Google Fonts are fetched externally).
+
+<details>
+<summary><strong>Judge & Engineering FAQ</strong> (click to expand)</summary>
+
+- **Where is the data stored?** Nowhere on a server — all replies live in the URL `#` fragment, which browsers never transmit in HTTP requests.
+- **What if two people reply at the exact same time?** Paste one link into *Add a friend's reply* on Results, or let Fursat auto-merge with your locally saved copy.
+- **What happens if someone tampers with or truncates a link?** `decodeEvent` rejects malformed base64url, bad dates, wrong mask lengths, and control characters, showing the *This link looks broken* recovery screen.
+
+</details>
 
 ---
 
-## Themes
+## Deploy
 
-Four visual themes (`a` Chai, `b` Truck Art, `c` Midnight, `d` Soft) can be switched via `?theme=a|b|c|d` or the footer links, and remembered in `localStorage`. To change the default theme, update `DEFAULT_THEME` in `src/lib/storage.ts`.
+Fursat is a static Vite SPA with hash-based routing (`#/`), so no custom server rewrites or environment variables are required:
+
+1. Push this repository to GitHub (`main` branch).
+2. Import the repository on [Vercel](https://vercel.com/new) (Framework Preset: **Vite**, Build Command: `npm run build`, Output Directory: `dist`).
+3. Deploy — every push to `main` builds and deploys automatically.
 
 ---
 
-## AI disclosure
+## AI Disclosure
 
-Built with AI-assisted coding during the hackathon based on the Fursat MVP build specification.
+Built with AI-assisted coding during the hackathon following the Fursat MVP architecture and design specification.

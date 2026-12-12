@@ -1,8 +1,8 @@
 import { createContext, useContext } from 'react';
 import type { ThemeId } from './types';
 
-export type HeroVariant = 'dark' | 'pop' | 'outline' | 'mint';
-export type StepStyle = 'text' | 'sticker' | 'mono' | 'bars';
+export type HeroVariant = 'dark' | 'pop';
+export type StepStyle = 'text' | 'sticker';
 
 export type ThemeConfig = {
   id: ThemeId;
@@ -11,11 +11,17 @@ export type ThemeConfig = {
   themeColor: string;
   heroVariant: HeroVariant;
   stepStyle: StepStyle;
+  createSubtitle: string;
+  createTaglines: readonly string[];
   pickH1: string;
   pickSubtitle: (rangeLabel: string) => string;
-  pickKicker: (title: string, friendCount: number) => string;
+  pickKicker: (title: string) => string;
   pickButton: string;
   copyButton: string;
+  resultsKicker: string;
+  inviteSubtitle: (name: string) => string;
+  noOverlapSubtitle: string;
+  errorSubtitle: string;
 };
 
 export const THEME_CONFIGS: Record<ThemeId, ThemeConfig> = {
@@ -27,12 +33,27 @@ export const THEME_CONFIGS: Record<ThemeId, ThemeConfig> = {
     themeColor: '#E9DEC9',
     heroVariant: 'dark',
     stepStyle: 'text',
+    createSubtitle:
+      "30 WhatsApp messages bachao. Pick the days and hours, friends mark theirs.",
+    createTaglines: [
+      "Bas 'inshallah dekhte hain' band karo, slot mark karo.",
+      'Chai thandi ho rahi hai — ek link mein scene set karo.',
+      'Zero server, zero sign-up. Seedha milne ka plan.',
+      'Na calendar sync, na 40 missed calls.',
+    ],
     pickH1: 'Aap kab free hain?',
     pickSubtitle: (rangeLabel) =>
-      `Tap the hours you can make it. ${rangeLabel}.`,
+      `Tap or drag the hours you can make it. ${rangeLabel}.`,
     pickKicker: (title) => `Group · ${title}`,
     pickButton: 'Send my slots to the group',
     copyButton: 'Copy message for WhatsApp',
+    resultsKicker: 'Best time for everyone',
+    inviteSubtitle: (name) =>
+      `${name} is ready. Group mein bhejo taake baqi log bhi apni fursat mark karein.`,
+    noOverlapSubtitle:
+      'Sab apne schedule ke CEO nikle. Try widening the hours or days.',
+    errorSubtitle:
+      'Forward karte waqt link aadha reh gaya shaayad. Ask your friend again, or start a fresh plan.',
   },
   b: {
     id: 'b',
@@ -42,42 +63,27 @@ export const THEME_CONFIGS: Record<ThemeId, ThemeConfig> = {
     themeColor: '#FFD23F',
     heroVariant: 'pop',
     stepStyle: 'sticker',
+    createSubtitle:
+      'Horn OK please! Plan banao, WhatsApp pe pheko, aur scene set karo.',
+    createTaglines: [
+      'Dekh magar pyaar se — pehle apni fursat mark kar de.',
+      'Chalte phirte plan banao, bahana band karo.',
+      'No sign-up, full speed. Sirf link se kaam chalao.',
+      'Subah ka bhoola shaam ko free ho — grid pe tap karo.',
+    ],
     pickH1: 'Kab free ho, bhai?',
-    pickSubtitle: () => 'Tap every hour you can make it.',
+    pickSubtitle: (rangeLabel) =>
+      `Tap or drag every hour you can make it (${rangeLabel}). Bahana nahi chalega.`,
     pickKicker: (title) => `${title} · 1 of 2`,
     pickButton: 'Send to the group',
     copyButton: 'Copy for WhatsApp',
-  },
-  c: {
-    id: 'c',
-    label: 'Midnight',
-    fontsUrl:
-      'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap',
-    themeColor: '#0A100D',
-    heroVariant: 'outline',
-    stepStyle: 'mono',
-    pickH1: 'When are you free?',
-    pickSubtitle: () => 'Tap the hours that work.',
-    pickKicker: (title) => title,
-    pickButton: 'Share my availability',
-    copyButton: 'Copy message for WhatsApp',
-  },
-  d: {
-    id: 'd',
-    label: 'Soft',
-    fontsUrl:
-      'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap',
-    themeColor: '#E9E4FF',
-    heroVariant: 'mint',
-    stepStyle: 'bars',
-    pickH1: 'Kab milna hai?',
-    pickSubtitle: () => "Tap the hours you're free.",
-    pickKicker: (title, friendCount) =>
-      friendCount > 0
-        ? `${title} · ${friendCount} ${friendCount === 1 ? 'friend' : 'friends'}`
-        : title,
-    pickButton: 'Send to the group',
-    copyButton: 'Copy message for WhatsApp',
+    resultsKicker: 'Sab se best time',
+    inviteSubtitle: (name) =>
+      `${name} ne time daal diya! Ab link aage chalao taake sab tap karein.`,
+    noOverlapSubtitle:
+      'Ek ghanta bhi common nahi nikla! Thode aur hours ya days khol ke naya plan banao.',
+    errorSubtitle:
+      'Link puncture ho gaya lagta hai! Ask your friend again, or start a fresh plan.',
   },
 };
 
@@ -93,7 +99,9 @@ export function applyThemeToDocument(themeId: ThemeId): void {
 
   const linkId = `fursat-fonts-${themeId}`;
   if (!document.getElementById(linkId)) {
-    const existingDefault = document.getElementById('fursat-theme-fonts') as HTMLLinkElement | null;
+    const existingDefault = document.getElementById(
+      'fursat-theme-fonts',
+    ) as HTMLLinkElement | null;
     if (themeId === 'a' && existingDefault) {
       return;
     }

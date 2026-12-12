@@ -1,12 +1,15 @@
 import React from 'react';
 import { Button } from '../components/Button';
 import { Header } from '../components/Header';
+import { useTheme } from '../themes';
 
 type ErrorPanelProps = {
   onNewPlan: () => void;
 };
 
 export function ErrorPanel({ onNewPlan }: ErrorPanelProps) {
+  const { config } = useTheme();
+
   return (
     <>
       <Header step={0} onHome={onNewPlan} />
@@ -16,10 +19,7 @@ export function ErrorPanel({ onNewPlan }: ErrorPanelProps) {
         <h1 className="display-h1" style={{ marginTop: 4 }}>
           This link looks broken
         </h1>
-        <p className="subtitle">
-          It may have been cut off when forwarded or edited. Ask your friend to
-          send the link again, or start a fresh plan.
-        </p>
+        <p className="subtitle">{config.errorSubtitle}</p>
       </section>
 
       <div className="panel-footer">

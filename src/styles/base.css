@@ -79,29 +79,19 @@ p {
   color: var(--muted);
 }
 
-[data-theme='c'] .kicker {
-  font-family: var(--font-mono);
-  color: var(--accent);
-}
-
-[data-theme='d'] .kicker-chip {
-  display: inline-flex;
-  align-items: center;
-  background: var(--row-bg);
-  color: var(--accent);
-  padding: 5px 12px;
-  border-radius: 999px;
-  text-transform: none;
-  letter-spacing: 0;
-  font-size: 12px;
-  font-weight: 700;
-}
-
 .subtitle {
   margin-top: 6px;
   font-size: 15px;
   color: var(--muted);
   line-height: 1.45;
+}
+
+.desi-tagline {
+  margin-top: 8px;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--muted);
+  line-height: 1.4;
 }
 
 .sr-only {

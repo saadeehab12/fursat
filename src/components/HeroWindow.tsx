@@ -4,7 +4,6 @@ import type { Win } from '../lib/windows';
 import type { HeroVariant } from '../themes';
 import type { Person } from '../types';
 import { Avatar } from './Avatar';
-import { CheckIcon } from './Icons';
 
 type HeroWindowProps = {
   win: Win;
@@ -43,51 +42,7 @@ export function HeroWindow({ win, people, start, variant }: HeroWindowProps) {
     );
   }
 
-  if (variant === 'outline') {
-    return (
-      <div className="hero-card" data-hero="outline">
-        <div className="hero-top-row">
-          <span className="hero-sub">{statusText}</span>
-          <div className="hero-outline-dots" aria-hidden="true">
-            {people.map((_, idx) => (
-              <span
-                key={idx}
-                className={`outline-dot ${win.free.includes(idx) ? 'is-free' : ''}`}
-              />
-            ))}
-          </div>
-        </div>
-        <div className="outline-chips">
-          {win.free.map((idx) => (
-            <span key={idx} className="outline-chip">
-              {people[idx]?.name}
-            </span>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (variant === 'mint') {
-    return (
-      <div className="hero-card" data-hero="mint">
-        <div className="hero-mint-head">
-          <span className="hero-mint-check" aria-hidden="true">
-            <CheckIcon size={17} />
-          </span>
-          <span className="hero-sub">{statusText}</span>
-        </div>
-        <div className="avatars-overlap">
-          {win.free.map((idx) => (
-            <Avatar key={idx} name={people[idx]?.name ?? '?'} index={idx} />
-          ))}
-        </div>
-        <p className="hero-names">{freeNames.join(', ')}</p>
-      </div>
-    );
-  }
-
-  // Default: Theme A (dark)
+  // Theme A: Chai (dark)
   return (
     <div className="hero-card" data-hero="dark">
       <span className="hero-sub">{statusText}</span>
