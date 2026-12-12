@@ -163,6 +163,11 @@ export function Results({
     onToast(ok ? 'Copied' : 'Could not copy automatically');
   }
 
+  async function handleCopyLinkOnly() {
+    const ok = await copyText(currentUrl);
+    onToast(ok ? 'Copied shareable link' : 'Could not copy automatically');
+  }
+
   async function handleShare() {
     if (canWebShare) {
       try {
@@ -370,6 +375,11 @@ export function Results({
               <Button variant="secondary" icon={<CopyIcon />} onClick={handleCopy}>
                 Copy invite message
               </Button>
+              <div className="inline-links">
+                <Button variant="text" onClick={handleCopyLinkOnly}>
+                  Copy link only
+                </Button>
+              </div>
             </div>
 
             {mergeBox}
@@ -462,7 +472,10 @@ export function Results({
             </span>
             <div className="roster-list">
               {event.people.map((person, idx) => {
-                const isFreeForTop = topWin.free.includes(idx);
+                const isFreeForSelected = activeWin.free.includes(idx);
+                const freeCount = maskToSlots(person.mask, totalSlots).filter(
+                  Boolean,
+                ).length;
                 return (
                   <div key={person.name} className="roster-item">
                     <span className="roster-left">
@@ -470,7 +483,7 @@ export function Results({
                       <span className="roster-name">{person.name}</span>
                     </span>
                     <span className="roster-count">
-                      {isFreeForTop ? 'Free for top time' : 'Busy then'}
+                      {isFreeForSelected ? 'Free then' : 'Busy then'} · {freeCount}h total
                     </span>
                   </div>
                 );
@@ -506,6 +519,9 @@ export function Results({
             )}
 
             <div className="inline-links">
+              <Button variant="text" onClick={handleCopyLinkOnly}>
+                Copy link only
+              </Button>
               <Button variant="text" onClick={onChangeSlots}>
                 Change my slots
               </Button>

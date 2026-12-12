@@ -8,6 +8,7 @@ import {
   decodeCompressedEvent,
   decodeShortEvent,
   encodeShortEvent,
+  encodeShortestLink,
 } from './lib/shortCodec';
 import { getInitialTheme, getSavedPlan, savePlan, saveTheme } from './lib/storage';
 import { formatPlanHash, navigateHash, parseHash, type Route } from './router';
@@ -180,9 +181,26 @@ export default function App() {
           setPlanView('results');
           navigateHash(formatPlanHash(nextPayload, nextKind));
         }}
-        onSeeResults={() => {
+        onSeeResults={async () => {
           if (activeEvent.id !== 'demo01') {
             savePlan(activeEvent);
+          }
+          if (activeEvent !== decoded) {
+            if (linkKind === 'g') {
+              const std = encodeEvent(activeEvent);
+              if (std.ok) {
+                navigateHash(formatPlanHash(std.payload, 'g'), true);
+                setPlanView('results');
+                return;
+              }
+            }
+            const sht = await encodeShortestLink(activeEvent);
+            if (sht.ok) {
+              if (sht.kind === 'z') {
+                zCacheRef.current.set(sht.payload, activeEvent);
+              }
+              navigateHash(formatPlanHash(sht.payload, sht.kind), true);
+            }
           }
           setPlanView('results');
         }}

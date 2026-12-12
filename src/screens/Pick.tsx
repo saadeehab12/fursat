@@ -159,6 +159,23 @@ export function Pick({
           {config.pickH1}
         </h1>
         <p className="subtitle">{config.pickSubtitle(rangeText)}</p>
+        {event.people.length > 0 ? (
+          <p className="already-in" style={{ marginTop: 8 }}>
+            <strong>
+              {event.people.length}{' '}
+              {event.people.length === 1 ? 'person' : 'people'}
+            </strong>{' '}
+            already marked free hours ·{' '}
+            <button
+              type="button"
+              className="btn-text"
+              style={{ display: 'inline', minHeight: 32, padding: '2px 4px' }}
+              onClick={onSeeResults}
+            >
+              View group results
+            </button>
+          </p>
+        ) : null}
       </section>
 
       <div className="workspace-split">

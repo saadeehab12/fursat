@@ -15,7 +15,7 @@ import {
 } from './shortCodec';
 import { slotsToMask } from './slots';
 import { DEFAULT_THEME, isValidTheme } from './storage';
-import { bestWindows } from './windows';
+import { bestWindows, hasFullGroupMatch } from './windows';
 
 describe('end-to-end user flows', () => {
   it('Flow 1 & 2: Create -> Short Link -> Organizer Pick -> Friend Pick -> Best Window', () => {
@@ -62,6 +62,7 @@ describe('end-to-end user flows', () => {
 
     const url1 = `https://fursat.vercel.app/${formatPlanHash(encoded1.payload, 's')}`;
     const wins1 = bestWindows(afterOrg);
+    expect(hasFullGroupMatch(afterOrg, wins1)).toBe(false);
     expect(buildWhatsAppMessage(afterOrg, wins1, url1)).toBe(
       `Fursat: Chai & Samosas. Tap the hours you are free, it takes 20 seconds: ${url1}`,
     );
@@ -90,6 +91,7 @@ describe('end-to-end user flows', () => {
     const wins2 = bestWindows(afterFriend);
     expect(wins2).toHaveLength(1);
     expect(wins2[0]).toMatchObject({ day: 3, start: 17, end: 19, free: [0, 1], busy: [] });
+    expect(hasFullGroupMatch(afterFriend, wins2)).toBe(true);
 
     const url2 = `https://fursat.vercel.app/${formatPlanHash(encoded2.payload, 's')}`;
     expect(buildWhatsAppMessage(afterFriend, wins2, url2)).toBe(
@@ -148,6 +150,7 @@ describe('end-to-end user flows', () => {
 
     const wins = bestWindows(merged);
     expect(wins[0]).toMatchObject({ day: 0, start: 17, end: 18, free: [0, 1, 2] });
+    expect(hasFullGroupMatch(merged, wins)).toBe(true);
   });
 
   it('Flow 4 & 5: Multi-screen website routes, demo everyone-free calculation, and theme guards', () => {
@@ -170,6 +173,7 @@ describe('end-to-end user flows', () => {
 
     const demoWins = bestWindows(demoEvent);
     expect(demoWins[0].free).toHaveLength(5);
+    expect(hasFullGroupMatch(demoEvent, demoWins)).toBe(true);
 
     expect(DEFAULT_THEME).toBe('a');
     expect(isValidTheme('a')).toBe(true);
@@ -209,6 +213,7 @@ describe('end-to-end user flows', () => {
       expect(dec1).toEqual(oneDay24h);
       const wins = bestWindows(dec1!);
       expect(wins[0]).toMatchObject({ day: 0, start: 0, end: 24, free: [0, 1] });
+      expect(hasFullGroupMatch(dec1!, wins)).toBe(true);
       expect(
         buildWhatsAppMessage(dec1!, wins, `https://fursat.vercel.app/#/g/${enc1.payload}`),
       ).toContain('Monday 24 hours works for all 2 of us');
@@ -235,5 +240,125 @@ describe('end-to-end user flows', () => {
     if (enc14.ok) {
       expect(decodeShortEvent(enc14.payload)).toEqual(fourteenDays);
     }
+  });
+
+  it('Flow 7: Simulated 4-person WhatsApp forwarding + recipient check shows free times for everyone', async () => {
+    // Organizer Ali creates a 5-day plan (Mon-Fri, 10 am - 10 pm) and picks Tue 6-9 pm + Thu 7-9 pm
+    const basePlan: PlanEvent = {
+      v: 1,
+      id: 'chai44',
+      title: 'Iftar & Chai',
+      start: '2026-12-14',
+      days: 5,
+      a: 10,
+      b: 22,
+      people: [],
+    };
+    const H = basePlan.b - basePlan.a; // 12
+    const N = basePlan.days * H; // 60
+
+    const makeSlots = (picks: Array<[number, number]>) => {
+      const arr = new Array<boolean>(N).fill(false);
+      for (const [d, h] of picks) arr[d * H + (h - basePlan.a)] = true;
+      return slotsToMask(arr);
+    };
+
+    // 1. Ali submits and shares short link
+    const step1: PlanEvent = {
+      ...basePlan,
+      people: [
+        { name: 'Ali', mask: makeSlots([[1, 18], [1, 19], [1, 20], [3, 19], [3, 20]]), u: 100 },
+      ],
+    };
+    const share1 = await encodeShortestLink(step1);
+    expect(share1.ok).toBe(true);
+    if (!share1.ok) return;
+    const url1 = `https://fursat.vercel.app/${formatPlanHash(share1.payload, share1.kind)}`;
+
+    // 2. User 2 (Maryam) opens Ali's shared link on a fresh device (zero localStorage)
+    const link1Extracted = extractLinkFromInput(url1);
+    expect(link1Extracted).not.toBeNull();
+    const maryamLoaded =
+      link1Extracted!.kind === 'z'
+        ? await decodeCompressedEvent(link1Extracted!.payload)
+        : decodeShortEvent(link1Extracted!.payload);
+    expect(maryamLoaded?.people.map((p) => p.name)).toEqual(['Ali']);
+
+    // Maryam marks Tue 7-9 pm & Wed 5-7 pm (she shares Tue 7-9 pm with Ali)
+    const step2: PlanEvent = {
+      ...maryamLoaded!,
+      people: [
+        ...maryamLoaded!.people,
+        { name: 'Maryam', mask: makeSlots([[1, 19], [1, 20], [2, 17], [2, 18]]), u: 110 },
+      ],
+    };
+    const share2 = await encodeShortestLink(step2);
+    expect(share2.ok).toBe(true);
+    if (!share2.ok) return;
+    const url2 = `https://fursat.vercel.app/${formatPlanHash(share2.payload, share2.kind)}`;
+
+    // 3. User 3 (Saad) AND User 4 (Hira) both open Maryam's link concurrently
+    const link2Extracted = extractLinkFromInput(url2);
+    const loadedForBranch =
+      link2Extracted!.kind === 'z'
+        ? await decodeCompressedEvent(link2Extracted!.payload)
+        : decodeShortEvent(link2Extracted!.payload);
+    expect(loadedForBranch?.people).toHaveLength(2);
+
+    // Saad only shares Tue 7-8 pm (19) and also Thu 7-9 pm
+    const saadBranch: PlanEvent = {
+      ...loadedForBranch!,
+      people: [
+        ...loadedForBranch!.people,
+        { name: 'Saad', mask: makeSlots([[1, 19], [3, 19], [3, 20]]), u: 120 },
+      ],
+    };
+
+    // Hira marks Tue 7-9 pm and Fri 4-6 pm concurrently
+    const hiraBranch: PlanEvent = {
+      ...loadedForBranch!,
+      people: [
+        ...loadedForBranch!.people,
+        { name: 'Hira', mask: makeSlots([[1, 19], [1, 20], [4, 16], [4, 17]]), u: 125 },
+      ],
+    };
+
+    const saadLink = await encodeShortestLink(saadBranch);
+    const hiraLink = await encodeShortestLink(hiraBranch);
+    expect(saadLink.ok && hiraLink.ok).toBe(true);
+    if (!saadLink.ok || !hiraLink.ok) return;
+
+    // 4. Merging Hira's link into Saad's link brings all 4 participants together cleanly
+    const hiraDecoded =
+      hiraLink.kind === 'z'
+        ? await decodeCompressedEvent(hiraLink.payload)
+        : decodeShortEvent(hiraLink.payload);
+    const allFour = mergeEvents(saadBranch, hiraDecoded!);
+    expect('error' in allFour).toBe(false);
+    if ('error' in allFour) return;
+
+    expect(allFour.people.map((p) => p.name)).toEqual(['Ali', 'Hira', 'Maryam', 'Saad']);
+
+    // Verify 100% common free slot found for all 4: Tuesday 7-8 pm (day 1, 19..20)
+    const wins = bestWindows(allFour);
+    expect(wins[0]).toMatchObject({ day: 1, start: 19, end: 20, free: [0, 1, 2, 3], busy: [] });
+    expect(hasFullGroupMatch(allFour, wins)).toBe(true);
+
+    // Verify final shareable short link roundtrips identically for User 5 (observer opening link)
+    const finalShare = await encodeShortestLink(allFour);
+    expect(finalShare.ok).toBe(true);
+    if (!finalShare.ok) return;
+    const finalUrl = `https://fursat.vercel.app/${formatPlanHash(finalShare.payload, finalShare.kind)}`;
+    const msg = buildWhatsAppMessage(allFour, wins, finalUrl);
+    expect(msg).toContain('Tuesday 7-8 pm works for all 4 of us');
+
+    // Final observer decodes the exact shared link and confirms all 4 free schedules are visible
+    const observerParsed = extractLinkFromInput(msg);
+    expect(observerParsed).toEqual({ kind: finalShare.kind, payload: finalShare.payload });
+    const observerDecoded =
+      observerParsed!.kind === 'z'
+        ? await decodeCompressedEvent(observerParsed!.payload)
+        : decodeShortEvent(observerParsed!.payload);
+    expect(observerDecoded).toEqual(allFour);
   });
 });

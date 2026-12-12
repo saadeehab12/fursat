@@ -107,12 +107,10 @@ npm install
 npm run dev
 ```
 
-Run typechecking, tests, and production build:
+Run full pre-deploy verification (typecheck + tests + production build):
 
 ```bash
-npm run typecheck
-npm test
-npm run build
+npm run verify
 ```
 
 <details>
@@ -136,7 +134,7 @@ src/
     demo.ts               # 5-person "Quiz prep" fixture (#/demo)
     *.test.ts             # Unit + end-to-end flow tests
   components/
-    Navbar.tsx  Footer.tsx  AvailabilityGrid.tsx  HeroWindow.tsx
+    Navbar.tsx  Footer.tsx  AvailabilityGrid.tsx  HeroWindow.tsx  ConfettiBurst.tsx
     OptionRow.tsx  MessageBubble.tsx  Button.tsx  Field.tsx  Avatar.tsx  Toast.tsx
   screens/
     Landing.tsx  Create.tsx  Demo.tsx  Pick.tsx  Results.tsx  ErrorPanel.tsx
@@ -168,11 +166,13 @@ src/
 
 ## Deploy
 
-Fursat is a static Vite SPA with hash-based routing (`#/`), so no custom server rewrites or environment variables are required:
+Fursat is a static Vite SPA with hash-based routing (`#/`), so it deploys directly on **Vercel's Hobby (free) tier** with zero servers, rewrites, or environment variables:
 
-1. Push this repository to GitHub (`main` branch).
-2. Import the repository on [Vercel](https://vercel.com/new) (Framework Preset: **Vite**, Build Command: `npm run build`, Output Directory: `dist`).
-3. Deploy — every push to `main` builds and deploys automatically.
+1. Run `npm run verify` locally (runs `tsc --noEmit`, `vitest run`, and `vite build`).
+2. Quick multi-person check: create a plan, mark hours, click **Copy link only**, open it in a fresh **Incognito/Private** window as Friend 2, mark overlapping hours, and confirm everyone's free times + celebratory confetti trigger on Results.
+3. Push this repository to GitHub (`main` branch).
+4. Import the repository on [Vercel](https://vercel.com/new) (Framework Preset: **Vite**, Build Command: `npm run build`, Output Directory: `dist`).
+5. Deploy — every push to `main` builds and deploys automatically.
 
 ---
 
